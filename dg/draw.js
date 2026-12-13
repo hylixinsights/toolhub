@@ -11,6 +11,14 @@ const ready=Promise.all(kinds.concat(stages).map(key=>new Promise((ok,no)=>{
 })));
 const color=k=>k==='p1'?'#65ffe6':'#ffcb54',name=k=>k==='p1'?'LIA':'CAIO';
 const dark='#080c25',red='#ff5361',ice='#80f9ff',gold='#ffce56',tau=Math.PI*2;
+const props=g.MareProps,jab=$('.jab'),caption=jab.querySelector('span'),keyboard=matchMedia('(pointer:fine)');
+const propNames=['barril','cadeira','mesa','caixote'];
+function punchMode(mode){
+ if((jab.dataset.mode||'')===mode)return;
+ if(mode)jab.dataset.mode=mode;else delete jab.dataset.mode;
+ const label=mode==='grab'?'Pegar':mode==='toss'?'Lançar':'Soco';
+ jab.setAttribute('aria-label',label);caption.textContent=label;
+}
 const text=(s,x,y,size,col='#fff',align='center',font='Barlow',edge=0)=>{
  u.save();u.font='800 '+size+'px '+font+',sans-serif';u.textAlign=align;u.textBaseline='alphabetic';
  if(edge){u.strokeStyle=dark;u.lineWidth=edge;u.lineJoin='round';u.strokeText(s,x,y)}
@@ -74,8 +82,8 @@ let effects=[];
 function effect(ev){
  for(const [k,x,y,dir] of ev){
   SFX.play(k);
-  if(['start','win','lose','wave'].includes(k))continue;
-  effects.push({k,x,y,dir,t:0,life:k==='special'?19:k==='ko'||k==='pickup'||k==='revive'?34:10});
+  if(['start','win','lose','wave','toss'].includes(k))continue;
+  effects.push({k,x,y,dir,t:0,life:k==='break'?26:k==='special'?19:k==='ko'||k==='pickup'||k==='revive'?34:10});
  }
  if(effects.length>40)effects=effects.slice(-40)
 }
@@ -84,7 +92,27 @@ function fx(delta,cam){
    const k=a.k,x=Math.round(a.x-cam),y=a.y,d=a.dir,f=a.t/a.life;
    a.t+=delta;
    c.save();c.translate(x,y);c.globalAlpha=Math.min(1,1.5-f*1.5);
-   if(k==='special'){
+   if(k==='break'){
+     // Chips fan out from the impact. Keep the burst deterministic on both phones.
+     const tint=['#ffc574','#f45d51','#ffa056','#f5c678'][d]||gold;
+     for(let i=0;i<14;i++){
+       const angle=i*2.4,side=Math.cos(angle),power=23+(i%5)*10;
+       const dx=side*power*f,dy=(Math.sin(angle)*power*.6-33)*f+54*f*f;
+       c.save();c.translate(Math.round(dx),Math.round(dy));c.rotate(angle+side*8*f);
+       rect(c,-4,-2,i%3?8:5,4,'#431d2a');
+       rect(c,-4,-2,i%3?7:4,2,i%4?tint:'#ffeabd');
+       c.restore();
+     }
+     if(f<.27){
+       c.globalAlpha=1-f/.27;
+       for(let i=0;i<8;i++){c.rotate(tau/8);poly(c,'#fff5a1',0,-5,22+63*f,0,0,5)}
+     }
+   }else if(k==='lift'){
+     for(let i=-1;i<=1;i+=2){
+       const dx=i*16,dy=-35*f;
+       rect(c,dx,dy,2,10,ice);rect(c,dx-2,dy+1,6,2,'#fff')
+     }
+   }else if(k==='special'){
      const r=12+70*Math.sqrt(f),col=d<0?red:d===1?'#40fddd':gold;
      ellipse(0,0,r,r*.58,col+'38');
      c.lineWidth=4-f*3;c.strokeStyle=col;
@@ -110,12 +138,14 @@ function fx(delta,cam){
  }
  effects=effects.filter(a=>a.t<a.life)
 }
-function drawFighter(p,cam,t){
+function drawFighter(p,cam,t,held){
  let [id,kind,X,Y,h,dir,frame,hp,max,charge,chain,flash,inv,tell,revive,down,slam]=p;
  let x=Math.round(X-cam),y=Math.round(Y),hero=kind==='p1'||kind==='p2';
  if(!assets[kind]||x< -45||x>525)return;
  if(!hero&&down>19&&Math.floor(down/4)%2)return;
  let high=kind==='boss'?73:kind==='e3'?65:60,ty=y-h-high;
+ const lift=held?Math.min(1,held[7]/8):0;
+ if(held)ty=Math.min(ty,y-h-Math.round(62*lift)-props.sizes[held[1]][1]-3);
  c.save();c.translate(x,y-h);c.scale(dir,1);
  if(inv&&t%7<3&&flash===0)c.globalAlpha=.55;
  if(frame===18&&hero){
@@ -123,8 +153,14 @@ function drawFighter(p,cam,t){
    c.globalAlpha=1
  }
  if(flash>3)c.globalCompositeOperation='lighter';
- c.drawImage(assets[kind],frame*112,0,112,96,-56,-86,112,96);
+ if(held&&lift>=.5){
+   // The lifted hand uses the uppercut pose while the legs keep walking.
+   const legs=frame>=2&&frame<=5?frame:0;
+   c.drawImage(assets[kind],legs*112,54,112,42,-56,-32,112,42);
+   c.drawImage(assets[kind],18*112,0,112,56,-56,-86,112,56);
+ }else c.drawImage(assets[kind],(held?17:frame)*112,0,112,96,-56,-86,112,96);
  c.restore();
+ if(held)props.paint(c,held[1],x+dir*10,y-h-Math.round(62*lift));
  if(hero){
    if(hp>0){
      const co=color(kind);
@@ -144,6 +180,35 @@ function drawFighter(p,cam,t){
      poly(u,'#ff3949',x,ty2-15,x+6,ty2-8,x,ty2-1,x-6,ty2-8);
      text('!',x,ty2-4.8,9,'white');
    }
+ }
+}
+function furniture(o,cam,t,highlight,behind){
+ const [,type,X,y,h,state,,age,dir]=o,x=Math.round(X-cam),[w,height]=props.sizes[type];
+ if(state===2){
+   const center=Math.round(y-h-height/2);
+   c.save();c.translate(x,center);c.scale(dir,1);
+   for(let i=-1;i<=1;i++)rect(c,-w/2-19+Math.abs(i)*8,i*7,21,2,i?'#ffdb9988':'#fff2bede');
+   c.rotate(age*.19);
+   props.paint(c,type,0,Math.round(height/2));c.restore();
+   return
+ }
+ if(behind)c.globalAlpha=.56;
+ props.paint(c,type,x,y);
+ c.globalAlpha=1;
+ if(highlight){
+   const z=y-height-7+Math.round(2*Math.sin(t*.15));
+   for(const d of [-1,1]){
+     const edge=x+d*(w/2+3);
+     rect(c,edge,y-12,2,12,'#6dffe6');
+     rect(c,d===1?edge-5:edge,y,7,2,'#6dffe6');
+   }
+   if(!behind){
+     poly(c,dark,x-8,z-4,x+8,z-4,x,z+5);
+     poly(c,'#78ffe3',x-5,z-3,x+5,z-3,x,z+2)
+   }
+ }else if((t+o[0]*25)%145<17){
+   const sx=x-Math.round(w*.27),sy=y-height+4;
+   rect(c,sx,sy-4,1,9,'#fff3ac');rect(c,sx-3,sy,7,1,'#fff');
  }
 }
 function item([a,b,r],cam,t){
@@ -203,7 +268,7 @@ function wideLayer(image,stage){
 }
 function draw(s,me,delta){
  if(!s)return;
- const [tick,stage,wave,phase,timer,cam,score,total,shake,heroes,enemies,items]=s;
+ const [tick,stage,wave,phase,timer,cam,score,total,shake,heroes,enemies,items,objects]=s;
  const n=stage+1,level=MareGame.levels[stage];
  const x=Math.round(cam),t=tick,extra=(c.canvas.width-480)/2;
  // Android can reset the context when changing orientation or entering fullscreen.
@@ -234,6 +299,23 @@ function draw(s,me,delta){
    const px=p[2]-x;
    return px>=-45&&px<=525&&(p[6]>=2||(px>=0&&px<=480));
  });
+ const mine=heroes[me]||heroes[0],usable=mine[7]>0&&(phase==='fight'||phase==='go');
+ // On wide phones the wings extend the scenery beyond the playable street.
+ // Reveal the next set of objects only as players advance toward that section.
+ const visible=objects.filter(o=>o[5]!==0||Math.abs(o[2]-x-240)<270);
+ const carrying=p=>visible.find(o=>o[5]===1&&o[6]===p[0]);
+ const held=carrying(mine);
+ let target=null,best=Infinity;
+ for(const o of visible){
+   if(o[5]===1)continue;
+   const px=o[2]-x;
+   ellipse(px,o[3],props.sizes[o[1]][0]*.54,4,o[5]?'#0d0a285c':'#10091e9e');
+   if(usable&&!held&&!mine[4]&&!o[5]&&px>=0&&px<=480){
+     const dist=MareGame.reach(mine[2],mine[3],o[2],o[3]);
+     if(dist<best){best=dist;target=o}
+   }
+ }
+ punchMode(!usable?'':held?'toss':target?'grab':'');
  let units=heroes.concat(active).sort((a,b)=>a[3]-b[3]);
  for(let p of units){
     const px=p[2]-x;
@@ -249,8 +331,15 @@ function draw(s,me,delta){
     }
     ellipse(px,p[3],p[1]==='boss'?26:19,4,'#07052280');
  }
+ const layers=units.concat(visible.filter(o=>!o[5])).sort((a,b)=>a[3]-b[3]);
+ for(let p of layers){
+   if(p.length===9){
+     const behind=heroes.some(q=>q[3]<=p[3]&&Math.abs(q[2]-p[2])<26&&Math.abs(q[3]-p[3])<33);
+     furniture(p,x,t,p===target,behind)
+   }else drawFighter(p,x,t,carrying(p))
+ }
  for(let a of items)item(a,x,t);
- for(let p of units)drawFighter(p,x,t);
+ for(let o of visible)if(o[5]===2)furniture(o,x,t);
  fx(delta,x);c.restore();
  let grad=c.createLinearGradient(0,0,0,48);grad.addColorStop(0,'#07072280');grad.addColorStop(1,'#08082400');rect(c,0,0,c.canvas.width,48,grad);
  scoreboard(heroes,me,score,level,wave);
@@ -268,14 +357,19 @@ function draw(s,me,delta){
  }
  if(phase==='fight'&&heroes.some(p=>p[7]===0))text('Fique perto do parceiro para reanimá-lo',240,253,8,'#fff','center','Ox',2.8);
  else if(phase==='fight'&&enemies.some(e=>e[13]&&e[16])&&stage<2)text('Pule ou saia da área vermelha!',240,253,8,'#fff','center','Ox',2.6);
- else if(phase==='fight'&&stage===0&&wave===0&&tick<367)text('Segure o soco para fazer um combo',240,253,8,'#fff','center','Ox',2.5);
- const mine=heroes[me]||heroes[0];
+ else if(usable&&(held||target)){
+   const hint=held?(keyboard.matches?'Mire e aperte J para lançar':'Mire e toque em LANÇAR'):
+     propNames[target[1]].toUpperCase()+'  •  '+(keyboard.matches?'J para pegar':'Toque em PEGAR');
+   text(hint,240,252,10,held?'#ffdf79':'#87ffed','center','Ox',3)
+ }
+ else if(phase==='fight'&&stage===0&&wave===0&&tick<427)
+   text(objects.length===9&&!objects.some(o=>o[5])?'Chegue perto dos objetos para pegá-los':'Segure o soco para fazer um combo',240,253,8.6,'#fff','center','Ox',2.8);
  $('.power').classList.toggle('full',mine[9]===100);
  if(phase==='fight'&&mine[9]===100&&mine[7]&&stage===0&&tick%130<82)
    text('ESPECIAL PRONTO',240,64,12,gold,'center','Barlow',2.6)
 }
 function reset(){
- effects=[];backdrop=null;
+ effects=[];backdrop=null;punchMode('');
  for(const ctx of [c,u]){
    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
  }

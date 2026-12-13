@@ -68,6 +68,11 @@
     });
     sample('skid', .37, (t, n, w) => (.4 * n + 1.3 * w + .25 * sin(190 * t - 220 * t * t)) * decay(t * 9));
     sample('rise', .26, (t, n, w) => (.21 * sin(216 * t + 1080 * t * t) + w + .38 * n) * decay(t * 11));
+    sample('wood', .36, (t, n, w, h) => {
+      const snap = t % .039;
+      return (.29 * sin(t * 163) + .22 * sin(t * 392) + n * .74 + h * .48) *
+        decay(snap * 80 + t * 13) + (.33 * n + w) * decay(t * 11);
+    });
     sample('charge', .55, (t, n, w) => {
       const p = 93 * t + t * t * 560;
       return (.23 * sin(p) + .17 * sin(p * 1.5) + w + .31 * n) *
@@ -237,6 +242,9 @@
       case 'smash':   fx('crash', .84, r); fx('hit', .47, 4, .035); break;
       case 'hurt':    fx('hit', .56, -5 + r); fx('skid', .49, r, .035); break;
       case 'jump':    fx('rise', .44, 1 + r); break;
+      case 'lift':    fx('wood', .4, 5); fx('rise', .38, 8, .022); break;
+      case 'toss':    fx('swing', .75, -6 + r); break;
+      case 'break':   fx('wood', .92, -5 + r); fx('wood', .54, 6 + r, .052); fx('hit', .5, -9); break;
       case 'special': fx('charge', .65, 0); fx('crash', .62, -1, .21); break;
       case 'pickup':  arpeggio([76, 81, 88], .064, .47); break;
       case 'ko':      fx('crash', .68, -5); fx('skid', .52, -4, .09); break;

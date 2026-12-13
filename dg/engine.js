@@ -10,6 +10,19 @@ const tables=[
   [['e3','e1','e2'],['e2','e3','e2','e1'],['boss','e1','e2']]
 ];
 const levels=['CALÇADÃO','LINHA AZUL','PORTO ZERO'];
+// Barrel, chair, café table, shipping crate. Coordinates are the base of each
+// sprite, on the same walking plane as the fighters. Each stage spans 3 screens.
+const decor=[
+ [[1,62,179],[0,188,198],[2,331,178], [0,553,212],[2,759,180],[1,838,208], [1,1096,174],[0,1239,204],[2,1364,176]],
+ [[3,72,211],[1,193,176],[0,359,210], [3,584,173],[1,775,211],[2,902,179], [0,1044,204],[3,1226,177],[1,1346,208]],
+ [[0,78,178],[3,197,209],[1,383,181], [2,594,180],[0,759,211],[3,910,178], [3,1040,214],[0,1226,185],[0,1356,211]]
+];
+// Horizontal speed, damage, width and depth of the burst on impact.
+const throws=[[8.5,49,42,23],[10,34,27,17],[7.8,43,57,28],[9,40,37,21]];
+function reach(x,y,px,py){
+ const dx=Math.abs(Math.round(x)-px),dy=Math.abs(Math.round(y)-py);
+ return dx<=32&&dy<=17?dx+dy*1.5:Infinity;
+}
 // Higher settings increase pressure, never enemy HP. Keep attack warnings
 // and hit recovery for the heroes identical at all three settings.
 const tuning=[
@@ -28,7 +41,7 @@ function unit(kind,x,y,id,slot){
  const s=stats[kind];
  return {id,kind,x,y,slot,hp:s[0],max:s[0],speed:s[1],dir:slot>=0?1:-1,h:0,v:0,walk:0,frame:0,
     move:'',age:0,inv:0,stun:0,recoil:0,delay:0,combo:0,chain:0,window:0,meter:slot>=0?50:0,down:0,
-    revive:0,hit:0,flash:0,tell:0,buttons:0,buffer:0,bufTime:0,applied:false,entered:slot>=0,turn:0};
+    revive:0,hit:0,flash:0,tell:0,buttons:0,buffer:0,bufTime:0,applied:false,entered:slot>=0,turn:0,carry:null};
 }
 class Game{
  constructor(two=false,choice=0,stage=0,base=0,difficulty=0){
@@ -42,6 +55,7 @@ class Game{
    this.base=this.score;this.baseTotal=this.total;this.stage=stage;this.wave=0;this.cam=0;this.enemies=[];this.items=[];this.backup=[];
    this.heroes=[unit(this.choice?'p2':'p1',146,197,1,0)];
    if(this.two)this.heroes.push(unit('p2',95,179,2,1));
+   this.props=decor[stage].map(([type,x,y],id)=>({id,type,x,y,h:0,state:0,owner:0,age:0,dir:1}));
    this.tick=0;this.phase='intro';this.timer=112;this.id=10;this.count=0;this.events=[];this.freeze=0;
    this.fx('start',240,110,0);
  }
@@ -68,16 +82,17 @@ class Game{
    this.fx('wave',this.cam+240,95,this.wave);
  }
  act(p,name){p.move=name;p.age=0;p.applied=false;p.walk=0;p.tell=0;p.turn++}
- hit(a,b,m){
+ hit(a,b,m,projectile=null){
    if(b.hp<=0||b.inv>0)return;
-   const hero=b.slot>=0, special=a.move==='special'||a.move==='crush';
-   const sign=b.x===a.x?a.dir:Math.sign(b.x-a.x);
+   const hero=b.slot>=0, special=!projectile&&(a.move==='special'||a.move==='crush');
+   const sign=projectile?projectile.dir:b.x===a.x?a.dir:Math.sign(b.x-a.x);
+   if(b.carry)this.drop(b);
    const solid=b.kind==='boss'||b.kind==='e3';
    let dmg=m[3]; if(a.kind==='p2')dmg=Math.ceil(dmg*1.09);
    if(hero)dmg=Math.round(dmg*this.rules.damage);
    b.hp=Math.max(0,b.hp-dmg);b.flash=6;
    // Armored rushes can be stopped with a special or a well-timed flying kick.
-   let armor=solid&&b.hp>0&&!special&&a.move!=='fly'&&(
+   let armor=solid&&b.hp>0&&!special&&!projectile&&a.move!=='fly'&&(
      (b.move==='crush'||b.move==='rush') ||
      (b.move==='heavy'&&b.age>8&&a.move!=='kick') ||
      (b.kind==='boss'&&b.move==='hook'&&b.age>4)
@@ -89,7 +104,7 @@ class Game{
    }
    if(hero){b.inv=49;b.meter=clamp(b.meter+14,0,100);b.chain=0;b.window=0}
    else{
-     if(a.move!=='special')a.meter=Math.min(100,a.meter+10);
+     if(projectile||a.move!=='special')a.meter=Math.min(100,a.meter+10);
      a.chain++;a.window=85;this.score+=dmg*5+Math.min(9,a.chain)*5;
    }
    this.fx(hero?'hurt':special?'smash':m[4]>=15?'kick':'jab',b.x,b.y-31-b.h,sign);
@@ -139,6 +154,64 @@ class Game{
    if(p.stun){p.frame=14;return false}
    return true;
  }
+ lift(p){
+   let obj=null,best=Infinity;
+   for(const o of this.props){
+     if(o.state||o.x<this.cam||o.x>this.cam+480)continue;
+     const d=reach(p.x,p.y,o.x,o.y);
+     if(d<best){best=d;obj=o}
+   }
+   if(!obj)return false;
+   p.carry=obj;p.combo=0;p.buffer&=~punch;
+   obj.state=1;obj.owner=p.id;obj.age=0;
+   this.fx('lift',obj.x,obj.y-12,obj.type);
+   return true;
+ }
+ drop(p){
+   Object.assign(p.carry,{state:0,owner:0,x:Math.round(clamp(p.x-p.dir*16,this.cam+16,this.cam+464)),
+     y:Math.round(p.y),h:0,age:0,dir:1});
+   p.carry=null;
+ }
+ toss(p){
+   const o=p.carry,speed=throws[o.type][0];
+   p.carry=null;p.buffer&=~punch;
+   this.act(p,'toss');
+   // Slight depth assist in the direction the player chose. Once released,
+   // the trajectory is fixed, even if the thrower turns around or takes a hit.
+   let aim=0,closest=Infinity;
+   for(const e of this.enemies){
+     const dx=(e.x-p.x)*p.dir,dy=e.y-p.y;
+     if(!e.hp||dx<0||dx>speed*39||Math.abs(dy)>34)continue;
+     const d=dx+Math.abs(dy)*2;
+     if(d<closest){closest=d;aim=clamp(dy/Math.max(1,dx/speed),-1.65,1.65)}
+   }
+   Object.assign(o,{state:2,age:0,x:p.x+p.dir*13,y:p.y,h:p.h+35,dir:p.dir,vy:aim,v:1.6});
+   this.fx('toss',o.x,o.y-o.h-14,p.dir);
+ }
+ stepProps(){
+   for(const o of this.props){
+     if(!o.state)continue;
+     const p=this.heroes[o.owner-1];
+     o.age++;
+     if(o.state===1){
+       o.dir=p.dir;o.x=p.x+o.dir*10;o.y=p.y;o.h=p.h+62;
+       continue;
+     }
+     const [speed,dmg,wide,deep]=throws[o.type];
+     o.x+=o.dir*speed;o.y=clamp(o.y+o.vy,167,219);o.h+=o.v;o.v-=.15;
+     const collided=this.enemies.some(e=>e.hp&&near(e.x,o.x,o.type===2?30:24)&&
+       near(e.y,o.y,o.type===2?22:17)&&o.h<57+e.h);
+     if(!collided&&o.h>0&&o.x>this.cam-20&&o.x<this.cam+500)continue;
+     o.state=-1;
+     if(o.h<60)for(const e of this.enemies){
+       if(e.hp&&near(e.x,o.x,wide)&&near(e.y,o.y,deep))
+         this.hit(p,e,[0,0,0,dmg,27],o);
+     }
+     this.fx('break',o.x,o.y-Math.max(0,o.h)-11,o.type);
+     this.shake=Math.max(this.shake,collided?4:2);
+   }
+   this.props=this.props.filter(o=>o.state>=0);
+ }
  player(p){
    if(!this.physics(p))return;
    const b=p.buttons,action=b|p.buffer,dx=Number(!!(b&right))-Number(!!(b&left)),dy=Number(!!(b&down))-Number(!!(b&up));
@@ -146,8 +219,14 @@ class Game{
      if(dx)p.dir=dx;
      if((p.buffer&jump)&&!p.h&&!p.v){p.v=4.6;p.buffer&=~jump;this.fx('jump',p.x,p.y,0)}
      if((action&power)&&p.meter>=100&&!p.h&&!p.v){
+        if(p.carry)this.drop(p);
         this.act(p,'special');p.meter=0;p.inv=42;p.combo=0;p.buffer=0;
-     }else if(action&(punch|kick)){
+     }else if((p.buffer&punch)&&p.carry){
+       this.toss(p);
+     }else if((action&kick)||(!p.carry&&(action&punch))){
+       // Only a fresh press can pick up or throw. Holding punch still combos.
+       if(!(action&kick)&&(p.buffer&punch)&&!p.h&&!p.v&&this.lift(p))return;
+       if(p.carry)this.drop(p);
        let best=null,dist=90;
        for(let e of this.enemies){
          let d=Math.abs(e.x-p.x)+Math.abs(e.y-p.y)*1.6;
@@ -160,8 +239,13 @@ class Game{
        p.buffer&=~(punch|kick);
      }
    }
+   if(p.move==='toss'){
+     p.frame=p.age<8?9:8;
+     if(++p.age>=13)p.move='';
+     return;
+   }
    if(!p.move||p.h||p.v){
-     let v=p.speed*(dx&&dy?.79:1);
+     let v=p.speed*(dx&&dy?.79:1)*(p.carry ? .87 : 1);
      p.x+=dx*v;p.y=clamp(p.y+dy*v*.75,167,219);
      if(dx||dy){p.walk+=v;p.frame=2+Math.floor(p.walk/9)%4}
      else p.frame=(this.tick>>4)&1;
@@ -219,6 +303,7 @@ class Game{
      if(!e.entered&&e.x>=this.cam+16&&e.x<=this.cam+464)e.entered=true;
      if(e.entered)e.x=clamp(e.x,this.cam+14,this.cam+466);
    }
+   this.stepProps();
    this.enemies=this.enemies.filter(e=>e.down<47);
    if(this.heroes.every(p=>!p.hp)){this.phase='fall';this.timer=56;return}
    for(let p of this.heroes){
@@ -261,8 +346,9 @@ class Game{
  snapshot(){
    const f=p=>[p.id,p.kind,Math.round(p.x),Math.round(p.y),Math.round(p.h),p.dir,p.frame,p.hp,p.max,p.meter,p.chain,p.flash,p.inv,p.tell,p.revive,p.down,p.move==='crush'?1:p.move==='rush'?2:0];
    return [this.tick,this.stage,this.wave,this.phase,this.timer,Math.round(this.cam),this.score,this.total,Math.ceil(this.shake),
-       this.heroes.map(f),this.enemies.map(f),this.items.map(i=>[Math.round(i.x),Math.round(i.y),i.t])];
+       this.heroes.map(f),this.enemies.map(f),this.items.map(i=>[Math.round(i.x),Math.round(i.y),i.t]),
+       this.props.map(o=>[o.id,o.type,Math.round(o.x),Math.round(o.y),Math.round(o.h),o.state,o.owner,o.age,o.dir])];
  }
 }
-g.MareGame={Game,levels};
+g.MareGame={Game,levels,reach};
 })(typeof window==='object'?window:globalThis);

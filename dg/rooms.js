@@ -222,7 +222,7 @@ for(const event of ['pageshow','online','focus'])window.addEventListener(event,w
 for(const event of ['visibilitychange','resume'])document.addEventListener(event,wake);
 function invite(code){
  const url=new URL('./',location.href);
- url.searchParams.set('v','dupla6');url.hash='sala='+code;return url.href
+ url.searchParams.set('v','objetos7');url.hash='sala='+code;return url.href
 }
 function drawQR(el,code){
  if(!el||typeof qrcode!=='function')return;

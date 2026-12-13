@@ -71,6 +71,11 @@ strong{color:var(--b);font-weight:800}
 .action{width:37px;height:37px;right:calc(10px - var(--extra));bottom:12px;--c:#fff;border:1.4px solid currentColor;color:var(--c);box-shadow:0 2px #0c071eaa,inset 0 0 0 1px #12103255}
 .action svg{width:62%;height:62%}
 .action.jab{--c:#ffcb5b;width:43px;height:43px;right:calc(53px - var(--extra));bottom:10px}
+.jab .grab,.jab .toss,.jab span,.jab[data-mode] .fist{display:none}
+.jab[data-mode]{--c:#6cffe5;background:#102849f2;flex-direction:column;gap:1px;box-shadow:0 0 8px #50ffdc80,inset 0 0 6px #37fff957}
+.jab[data-mode=toss]{--c:#ffe37f;background:#763428ef;box-shadow:0 0 9px #ffb034b0,inset 0 0 5px #ffae5360}
+.jab[data-mode=grab] .grab,.jab[data-mode=toss] .toss{display:block;width:18px;height:18px}
+.jab[data-mode] span{display:block;font-size:9.4px;letter-spacing:.15px;line-height:1.05}
 .action.kick{--c:#ff8985;bottom:26px;width:40px;height:40px}
 .action.jump{--c:#80ebff;bottom:59px;right:calc(44px - var(--extra));width:33px;height:33px}
 .action.power{--c:#dbbcff;bottom:51px;right:calc(85px - var(--extra));width:31px;height:31px;opacity:.63}
