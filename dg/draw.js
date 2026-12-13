@@ -133,22 +133,77 @@ function banner(title,small,co){
  u.save();u.translate(240,120);u.transform(1,0,-.12,1,0,0);
  text(title,0,0,27);u.restore();
 }
+// Extend only the scenery. World coordinates and the HUD always use the middle 480 px.
+// Keep a single stage cached, with four spare pixels all around for impact shake.
+const bleed=204,vertical=4;
+let backdrop;
+function wideLayer(image,stage){
+ const tile=document.createElement('canvas'),w=image.naturalWidth;
+ tile.width=w+bleed*2;tile.height=270+vertical*2;
+ const ctx=tile.getContext('2d');
+ ctx.imageSmoothingEnabled=false;ctx.translate(bleed,vertical);
+ ctx.drawImage(image,0,0);
+ ctx.save();ctx.scale(-1,1);
+ ctx.drawImage(image,0,0,bleed,270,0,0,bleed,270);
+ ctx.drawImage(image,w-bleed,0,bleed,270,-w-bleed,0,bleed,270);
+ ctx.restore();
+ if(stage===1){
+   // Continue the promenade between the palms, keeping the overhanging leaves.
+   ctx.clearRect(-bleed,0,bleed,62);ctx.clearRect(-bleed,62,bleed-5,18);
+   ctx.clearRect(-bleed,80,bleed,49);
+   ctx.clearRect(w,0,bleed,74);ctx.clearRect(w+5,74,bleed-5,20);
+   ctx.clearRect(w,94,bleed,35);
+   ctx.drawImage(image,182,0,bleed,129,-bleed,0,bleed,129);
+   ctx.drawImage(image,140,0,bleed,129,w,0,bleed,129);
+ }else if(stage===2){
+   // Continue from matching girders so all signs face forward.
+   ctx.clearRect(-bleed,0,bleed,152);ctx.clearRect(w,0,bleed,152);
+   ctx.drawImage(image,318-bleed,0,bleed,152,-bleed,0,bleed,152);
+   ctx.drawImage(image,961,0,bleed,152,w,0,bleed,152);
+ }else if(stage===3){
+   // The two cut-off stacks at the port join at different horizontal offsets.
+   ctx.clearRect(-bleed,0,bleed,153);ctx.clearRect(w,0,bleed,153);
+   ctx.drawImage(image,1380-bleed,0,bleed,153,-bleed,0,bleed,153);
+   ctx.drawImage(image,60,0,bleed,153,w,0,bleed,153);
+   ctx.drawImage(image,1373,56,44,48,-44,56,44,48);
+   ctx.drawImage(image,23,56,61,48,w,56,61,48);
+ }
+ ctx.setTransform(1,0,0,1,0,0);
+ const span=tile.width;
+ ctx.drawImage(tile,0,vertical,span,1,0,0,span,vertical);
+ ctx.drawImage(tile,0,vertical+269,span,1,0,vertical+270,span,vertical);
+ return tile;
+}
 function draw(s,me,delta){
  if(!s)return;
  const [tick,stage,wave,phase,timer,cam,score,total,shake,heroes,enemies,items]=s;
  const n=stage+1,level=MareGame.levels[stage];
- const x=Math.round(cam),t=tick;
+ const x=Math.round(cam),t=tick,extra=(c.canvas.width-480)/2;
  u.clearRect(0,0,480,270);
+ c.imageSmoothingEnabled=false; // Resizing the canvas resets this flag.
  c.save();
+ c.translate(extra,0);
  let jitter=Math.round(shake*.63);
  if(jitter)c.translate(t%2?-jitter:jitter,t%3?Math.ceil(jitter/2):-jitter);
- c.drawImage(assets['far'+n],-Math.round(x/3),0);
- c.drawImage(assets['near'+n],-x,0);
+ if(!backdrop||backdrop.stage!==n)backdrop={stage:n,
+   far:wideLayer(assets['far'+n],0),near:wideLayer(assets['near'+n],n)};
+ // Shorten distant travel on wide screens so landmarks don't repeat at the edges.
+ const inset=Math.min(100,Math.round(extra/2));
+ const farX=inset+Math.round(x*(320-2*inset)/960);
+ c.drawImage(backdrop.far,-bleed-farX,-vertical);
+ c.drawImage(backdrop.near,-bleed-x,-vertical);
  for(let i=0;i<26;i++){
    let sx=Math.floor((i*157+t*.29+4900-x*.2)%492),sy=Math.floor(172-(i*57+t*.17)%128);
-   rect(c,sx,sy,i%3===0?2:1,1,i%2?'#fff7c18c':'#ffc98280');
+   for(let dx=sx-492;dx<480+extra+vertical;dx+=492){
+     if(dx>=-extra-vertical)rect(c,dx,sy,i%3===0?2:1,1,i%2?'#fff7c18c':'#ffc98280');
+   }
  }
- let units=heroes.concat(enemies).sort((a,b)=>a[3]-b[3]);
+ // Keep waiting reinforcements and their shadows off the extended scenery.
+ const active=enemies.filter(p=>{
+   const px=p[2]-x;
+   return px>=-45&&px<=525&&(p[6]>=2||(px>=0&&px<=480));
+ });
+ let units=heroes.concat(active).sort((a,b)=>a[3]-b[3]);
  for(let p of units){
     const px=p[2]-x;
     if(p[13]&&p[16]===1)ellipse(px,p[3],68,35,t%8>3?'#ff00386c':'#fa173344');
@@ -166,7 +221,7 @@ function draw(s,me,delta){
  for(let a of items)item(a,x,t);
  for(let p of units)drawFighter(p,x,t);
  fx(delta,x);c.restore();
- let grad=u.createLinearGradient(0,0,0,48);grad.addColorStop(0,'#07072280');grad.addColorStop(1,'#08082400');rect(u,0,0,480,48,grad);
+ let grad=c.createLinearGradient(0,0,0,48);grad.addColorStop(0,'#07072280');grad.addColorStop(1,'#08082400');rect(c,0,0,c.canvas.width,48,grad);
  heroPanel(heroes[0],8,0,heroes.length>1&&me===0);
  if(heroes.length>1)heroPanel(heroes[1],302,1,me===1);
  let sx=heroes.length>1?222:242;

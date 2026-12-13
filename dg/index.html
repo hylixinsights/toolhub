@@ -6,15 +6,15 @@
 <meta name="theme-color" content="#0a0d29">
 <title>Maré de Aço</title>
 <meta name="robots" content="noindex,nofollow">
-<meta name="description" content="Jogue com Lia e Caio em três fases. Modo solo no navegador ou dupla via Bluetooth no aplicativo Android.">
+<meta name="description" content="Jogue com Lia e Caio em três fases. Jogue sozinho ou em dupla pelo navegador. Crie uma sala e compartilhe o código.">
 <link rel="icon" href="icon.png" type="image/png">
 <link rel="preload" as="image" href="capa.png">
-<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="ui.css?v=rooms3">
 </head>
 <body>
 <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
 <defs>
-<symbol id="bt" viewBox="0 0 24 24"><path d="m5 6 13 11-6 5V2l6 5L5 18" stroke="currentColor" fill="none" stroke-width="2.4"/></symbol>
+<symbol id="duoIcon" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h6v7H4zM14 4h6v7h-6zM1 21v-5l3-3h6l2 3v5zM14 21v-5l-1.6-2 1-1H20l3 3v5z"/></symbol>
 <symbol id="sound" viewBox="0 0 24 24"><path d="M2 8h5l6-5v18l-6-5H2Z" fill="currentColor"/><path d="M16 7q5 5 0 10m3-13q8 8 0 16" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 <symbol id="mute" viewBox="0 0 24 24"><path d="M2 8h5l6-5v18l-6-5H2Z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 <symbol id="solo" viewBox="0 0 24 24"><path d="M8 3h8v8H8zM4 22v-6l4-3h8l4 3v6z" fill="currentColor"/></symbol>
@@ -57,14 +57,12 @@
    <svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="2" fill="none"><rect x="7" y="4" width="15" height="24" rx="2" transform="rotate(-39 14.5 16)"/><path d="M19 3Q30 5 29 16m-4-4 4 4 3-5"/></svg>
    <span>Gire o celular para jogar</span>
   </div>
-  <p>O modo solo roda no navegador.</p>
-  <div class="mobilePair">
-   <div class="kicker">Dupla por Bluetooth</div>
-   <p>Instale o jogo em dois Android e pareie os celulares pelo Bluetooth.</p>
-   <a class="cta sun apk" href="./Mare-de-Aco.apk" download="Mare-de-Aco.apk"><span>Baixar APK para Android</span></a>
-   <small>Android 8 ou superior &nbsp; · &nbsp; 3 MB</small>
-  </div>
+  <p id="turnInfo">Jogue sozinho ou em dupla, direto no navegador.</p>
+  <button id="turnAction" class="cta sun" data-go="turn"><span>Abrir em tela cheia</span></button>
+  <p class="portraitHint">Na dupla, abra a sala em um celular e use o código ou o QR Code no outro.</p>
  </div>
 </section>
-<script src="sound.js"></script><script src="engine.js"></script><script src="draw.js"></script><script src="app.js"></script>
+<div id="notice" role="status" hidden></div>
+<script src="sound.js"></script><script src="engine.js"></script><script src="draw.js?v=rooms3"></script>
+<script src="room-vendor.js"></script><script src="rooms.js?v=rooms3"></script><script src="app.js?v=rooms3"></script>
 </body></html>

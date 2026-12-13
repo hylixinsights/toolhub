@@ -1,25 +1,80 @@
-/* Local interface and Bluetooth session. In duo, only the room owner advances the simulation. */
+/* Web interface and WebRTC session. In duo, only the room owner advances the simulation. */
 (function(){
 'use strict';
 const $=q=>document.querySelector(q), menu=$('#menu'),sound=$('#soundKey'),arena=$('#arena'),pad=$('#pad');
-const Mar=window.Mar,Art=window.MareDraw,SE=window.SFX;
-let mode='',screen='',paired=false,peer='',game=null,view=null,prev=null;
+const Rooms=window.MareRooms,Art=window.MareDraw,SE=window.SFX;
+let mode='',screen='',paired=false,code='',typed='',game=null,view=null,prev=null;
 let loaded=false,muted=false,paused=false,hidden=false,active=false;
-let scale=1,clock=0,step=0,sync=0,frames=0,input=0,keys=0,latest=0,lastInput=0,music=-2,addr=[];
-let remoteMask=0,pendingEvents=[],best=0,pairSettings=false;
+let scale=1,clock=0,step=0,sync=0,frames=0,input=0,keys=0,latest=0,lastInput=0,music=-2;
+let remoteMask=0,pendingEvents=[],best=0;
 const safe=s=>String(s).replace(/[<>&"']/g,a=>'&#'+a.charCodeAt(0)+';');
 const icon=(k,c='')=>'<svg class="'+c+'" aria-hidden="true"><use href="#'+k+'"/></svg>';
 const btn=(act,label,style='',ico='')=>'<button data-go="'+act+'" class="cta '+style+'">'+(ico?icon(ico,'lead'):'')+'<span>'+label+'</span>'+icon('arrow','chev')+'</button>';
 const link=(act,label,ico='')=>'<button class="textButton" data-go="'+act+'">'+(ico?icon(ico):'')+label+'</button>';
 const back='<button class="square back" aria-label="Voltar" data-go="back">'+icon('back')+'</button>';
 const panel=(k,title,html,cl='',canBack=true)=>'<div class="shade">'+(canBack?back:'')+'<section class="panel '+cl+'"><div class="kicker">'+k+'</div><h1>'+title+'</h1>'+html+'</section></div>';
-const settings=link('settings','Abrir Bluetooth do Android','bt');
-function size(){
- scale=Math.min(innerWidth/480,innerHeight/270);
- $('#shell').style.transform='scale('+scale+') translate(-50%,-50%)';
- document.documentElement.style.setProperty('--extra',Math.max(0,Math.min(53,(innerWidth/scale-480)/2-5))+'px');
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+let manualWindow=false,changing=false,noticeTimer;
+function notice(msg){
+ const el=$('#notice');el.textContent=msg;el.hidden=false;clearTimeout(noticeTimer);
+ noticeTimer=setTimeout(()=>{el.hidden=true},4600)
 }
-size();window.addEventListener('resize',size);
+async function landscape(){
+ if(matchMedia('(pointer: coarse)').matches&&window.screen.orientation?.lock){
+   try{await window.screen.orientation.lock('landscape')}catch(_){}
+ }
+}
+async function enterFull(explicit=false){
+ if(changing||manualWindow&&!explicit)return;
+ const el=document.documentElement;
+ if(fsEl()){if(explicit)landscape();return}
+ const request=el.requestFullscreen||el.webkitRequestFullscreen;
+ if(!request){
+   if(explicit)notice('Gire o celular. Se as barras continuarem visíveis, abra o link no Chrome.');
+   return
+ }
+ changing=true;
+ try{
+   await request.call(el,{navigationUI:'hide'});
+   await landscape();
+ }catch(e){
+   if(explicit)notice('O navegador não permitiu tela cheia. Abra o link diretamente no Chrome.');
+ }finally{changing=false;size()}
+}
+function toggleFull(){
+ if(!fsEl()){manualWindow=false;enterFull(true);return}
+ manualWindow=true;
+ try{window.screen.orientation?.unlock()}catch(_){}
+ const exit=document.exitFullscreen||document.webkitExitFullscreen;
+ if(exit)Promise.resolve(exit.call(document)).catch(()=>{});
+}
+function size(){
+ const vw=innerWidth,vh=innerHeight;
+ scale=Math.min(vw/480,vh/270);
+ if(!scale)return;
+ const scene=$('#scene'),extra=Math.max(0,Math.min(200,Math.ceil((vw/scale-480)/2)));
+ const w=480+2*extra;
+ if(scene.width!==w){
+   scene.width=w;scene.style.width=w+'px';scene.style.left=-extra+'px';
+   if(loaded&&active&&view)Art.draw(view,mode==='guest'?1:0,0)
+ }
+ const css=document.documentElement.style;
+ css.setProperty('--wing',extra+'px');
+ css.setProperty('--extra',Math.max(0,extra-6)+'px');
+ css.setProperty('--scale',String(scale));
+ $('#shell').style.transform='scale('+scale+') translate(-50%,-50%)';
+ $('#shell').classList.toggle('narrow',extra<24);
+ const full=$('#fullKey');
+ full.setAttribute('aria-label',fsEl()?'Sair da tela cheia':'Tela cheia');
+ full.classList.toggle('isfull',!!fsEl());
+ if(vw<=vh&&active&&screen==='play')setPause(true);
+}
+size();
+for(let ev of ['resize','orientationchange','fullscreenchange','webkitfullscreenchange']){
+ (ev.endsWith('fullscreenchange')?document:window).addEventListener(ev,()=>{size();setTimeout(size,220)})
+}
+window.visualViewport?.addEventListener('resize',size);
+
 function save(key,val){try{localStorage.setItem('mare_'+key,String(val))}catch(e){}}
 function restore(key){try{return Number(localStorage.getItem('mare_'+key))||0}catch(e){return 0}}
 function setMuted(on){muted=on;SE.mute(on);sound.innerHTML=icon(on?'mute':'sound');sound.setAttribute('aria-pressed',String(!muted));save('mute',on?1:0)}
@@ -29,22 +84,27 @@ function setScreen(key,html){
  arena.hidden=!active;$('#cover').hidden=active;
  $('#edge').classList.toggle('playing',active);
  sound.hidden=active&&!html;
- $('#fullKey').hidden=!document.fullscreenEnabled||sound.hidden||!!Mar;
+ $('#fullKey').hidden=false;
+ $('#shell').classList.toggle('inFight',active&&!html);
+ if(key!=='invite'){
+    $('#turnAction span').textContent=active?'Voltar à partida':'Abrir em tela cheia';
+    $('#turnInfo').textContent=active?'Gire o celular para continuar.':'Jogue sozinho ou em dupla, direto no navegador.';
+ }
  pad.hidden=!!html;
  if(!active)track(0);
 }
-function waiting(key,title,detail){setScreen(key,panel('BLUETOOTH',title,icon('bt','wifi')+'<p>'+detail+'</p>'))}
+
 function leave(){
- if(Mar&&mode)Mar.leave();
- mode='';paired=false;active=false;paused=false;game=null;view=null;prev=null;peer='';remoteMask=0;pendingEvents=[];latest=0;
+ Rooms.leave();
+ mode='';paired=false;active=false;paused=false;game=null;view=null;prev=null;code='';remoteMask=0;pendingEvents=[];latest=0;
  clearInput();SE.pause(hidden);
 }
 function home(){
  leave();
- const actions=(Mar?btn('duo','Dupla Bluetooth','sun','bt')+btn('solo','Jogar solo','','solo'):
-    btn('solo','Jogar solo','sun','solo')+btn('duo','Dupla Bluetooth','','bt'))+link('help','Como jogar','gamepad');
+ const actions=btn('solo','Jogar solo','sun','solo')+btn('duo','Jogar em dupla','','duoIcon')+link('help','Como jogar','gamepad');
  setScreen('home','<img class="homeLogo" src="logo.svg" alt="Maré de Aço"><div class="homeActions">'+actions+'</div>');
 }
+
 function solo(){
  let cards='<div class="fighters"><button data-go="lia"><canvas class="pix" width="74" height="73"></canvas>Lia<small>Mais velocidade</small></button><button data-go="caio"><canvas class="pix" width="74" height="73"></canvas>Caio<small>Mais força</small></button></div>';
  setScreen('solo',panel('MODO SOLO','Escolha seu lutador',cards));
@@ -61,69 +121,120 @@ function help(){
  '<p>Use o direcional para andar e alinhar o golpe. Segure <strong>soco</strong> para emendar um combo. Pule e ataque para dar uma voadora.</p>'+
  '<p>Acerte golpes para encher a barra roxa. Quando o raio acender, toque nele para atingir os inimigos ao redor.</p>'+
  '<p>Em dupla, fique perto do parceiro caído para <strong>reanimá-lo</strong>. Pise nos kits de cura e siga a seta para a próxima luta.</p>'+
- (!Mar?'<p class="tip"><strong>Teclado</strong> &nbsp; Setas ou WASD para andar &nbsp;·&nbsp; J soco &nbsp;·&nbsp; K chute<br>Espaço pula &nbsp;·&nbsp; L especial &nbsp;·&nbsp; Esc pausa</p>':'')+
+ '<p class="tip"><strong>Teclado</strong> &nbsp; Setas ou WASD para andar &nbsp;·&nbsp; J soco &nbsp;·&nbsp; K chute<br>Espaço pula &nbsp;·&nbsp; L especial &nbsp;·&nbsp; Esc pausa</p>'+
  btn('back','Entendi','sun'),'help'))
 }
 function duo(){
- leave();
- if(!Mar){
-   setScreen('duo',panel('2 ANDROIDS  •  SEM INTERNET','Dupla por Bluetooth',
-    '<p>Instale o APK nos dois celulares. Faça o pareamento nas configurações de Bluetooth do Android.</p>'+
-    '<p>Abra <strong>Dupla Bluetooth</strong> no aplicativo. No primeiro celular, escolha <strong>Criar sala</strong>. No outro, toque em <strong>Entrar na sala</strong> e selecione o primeiro aparelho.</p>'+
-    '<a class="cta sun apk" href="./Mare-de-Aco.apk" download="Mare-de-Aco.apk">'+icon('bt','lead')+'<span>Baixar APK para Android</span></a>'+
-    '<small class="tip">Android 8 ou superior &nbsp; · &nbsp; 3 MB</small>'+link('solo','Jogar solo no navegador','solo')));return;
- }
- setScreen('duo',panel('2 ANDROIDS  •  SEM INTERNET','Dupla Bluetooth',
-  '<p>Primeiro, pareie os celulares nas configurações de Bluetooth do Android. Depois, escolha uma opção em cada aparelho.</p>'+
-  '<div class="pairRow"><button class="cta sea" data-go="host"><small>1P  /  LIA</small><span>Criar sala</span></button>'+
-  '<button class="cta sun" data-go="list"><small>2P  /  CAIO</small><span>Entrar na sala</span></button></div>'+settings));
+ leave();typed='';code='';
+ setScreen('duo',panel('2 JOGADORES  •  2 CELULARES','Jogar em dupla',
+   '<p>Uma pessoa cria a sala e a outra entra com o código.<br>Os dois precisam de internet. Use o mesmo Wi-Fi se puder.</p>'+
+   '<div class="pairRow"><button class="cta sea" data-go="host"><small>1P  /  LIA</small><span>Criar sala</span></button>'+
+   '<button class="cta sun" data-go="list"><small>2P  /  CAIO</small><span>Entrar com código</span></button></div>'+
+   '<p class="tip">Mantenha as duas telas abertas durante a partida.</p>'));
 }
 function error(msg){
- leave();
- setScreen('error',panel('BLUETOOTH','Conexão interrompida','<p>'+safe(msg)+'</p>'+btn('duo','Voltar à dupla','sun')+settings));
+ const wasGuest=mode==='guest';leave();
+ setScreen('error',panel('JOGAR EM DUPLA','Conexão interrompida','<p>'+safe(msg)+'</p>'+
+   btn(wasGuest?'list':'host',wasGuest?'Digitar código':'Criar outra sala','sun')+
+   link('duo','Voltar à dupla')));
 }
-function list(){
- mode='guest';waiting('list','Aparelhos pareados','Carregando a lista…');Mar.devices()
+function keypad(){
+ leave();typed='';
+ const keys=['1','2','3','4','5','6','7','8','9','del','0','join'];
+ const buttons=keys.map(k=>'<button data-go="'+(k.length===1?'digit'+k:k)+'"'+(k==='del'?' aria-label="Apagar"':k==='join'?' aria-label="Entrar" disabled':'')+'>'+(k==='del'?icon('back'):k==='join'?'Entrar':k)+'</button>').join('');
+ setScreen('keypad',panel('2P  •  CAIO','Código da sala',
+   '<div id="digits" aria-live="polite"></div><div class="keypad">'+buttons+'</div>','codePanel'));renderDigits();
 }
-function peers(data){
- addr=data;
- let rows=data.map((a,i)=>'<button data-go="peer'+i+'"><span>'+safe(a.name)+'</span><small>'+safe(a.address.slice(-5))+'</small>'+icon('arrow')+'</button>').join('');
- setScreen('peers',panel('2P  •  CAIO','Entre na sala',
-  '<p>'+(rows?'Toque no celular que criou a sala.':'Nenhum aparelho pareado. Abra o Bluetooth e faça o pareamento.')+'</p>'+
-  '<div id="peers">'+rows+'</div><div class="options">'+link('list','Atualizar')+settings+'</div>'));
+function renderDigits(){
+ $('#digits').innerHTML=Array.from({length:6},(_,i)=>'<span>'+(typed[i]||'')+'</span>').join('');
+ $('[data-go="join"]').disabled=typed.length!==6;
 }
-function lobby(name){
- paired=true;peer=name;
- setScreen('lobby',panel('BLUETOOTH CONECTADO','Dupla pronta',
-  '<p><strong>1P &nbsp; LIA</strong> &nbsp; + &nbsp; <strong>2P &nbsp; CAIO</strong></p><p>Conectado a '+safe(name)+'</p>'+
-  (mode==='host'?btn('begin','Iniciar partida','sun'):'<p>Aguarde o primeiro jogador iniciar.</p>')));
+function editDigit(k){
+ if(screen!=='keypad')return;
+ if(k==='del')typed=typed.slice(0,-1);
+ else if(/^\d$/.test(k))typed=(typed+k).slice(0,6);
+ renderDigits()
+}
+function waiting(key,title,desc){
+ setScreen(key,panel('JOGAR EM DUPLA',title,'<div class="connecting"></div><p>'+desc+'</p>'));
+}
+function openRoom(){
+ setScreen('host',panel('1P  •  LIA','Sala aberta',
+  '<div class="inviteRow"><canvas id="roomQR" aria-label="QR Code do convite"></canvas><div class="inviteInfo">'+
+  '<p>Compartilhe o código ou peça ao parceiro para ler o QR Code.</p>'+
+  '<div id="roomCode" aria-label="Código da sala">'+code+'</div>'+
+  '<button class="cta sea" data-go="share"><span>Copiar link</span></button></div></div>'+
+  '<div class="waitLine"><i></i>Aguardando o segundo jogador</div>','hostPanel'));
+ Rooms.drawQR($('#roomQR'),code);
+}
+async function share(){
+ const url=Rooms.invite(code);
+ try{await navigator.clipboard.writeText(url)}
+ catch(_){
+   const box=document.createElement('textarea');
+   box.value=url;box.setAttribute('readonly','');box.style.cssText='position:fixed;left:-999px;user-select:text';
+   document.body.appendChild(box);box.select();let ok=false;
+   try{ok=document.execCommand('copy')}catch(e){}box.remove();
+   if(!ok){if(navigator.share)navigator.share({title:'Maré de Aço',url}).catch(()=>{});else window.prompt('Copie o convite',url);return}
+ }
+ const b=$('[data-go="share"] span');
+ if(b){b.textContent='Link copiado!';setTimeout(()=>b.textContent='Copiar link',2000)}
+}
+function connect(role,n=''){
+ leave();mode=role;code=n;
+ if(role==='host')waiting('host','Criando sala','Conectando os dois navegadores…');
+ else waiting('join','Entrando na sala','Código &nbsp; <strong>'+code+'</strong>');
+ Rooms.connect(role,n,roomEvent);
+}
+function lobby(){
+ paired=true;
+ setScreen('lobby',panel('SALA  '+code,'Dupla pronta',
+   '<div class="team"><div>1P &nbsp; LIA</div><span>+</span><div>2P &nbsp; CAIO</div></div>'+
+   '<p>Você joga com <strong>'+(mode==='host'?'Lia':'Caio')+'</strong>.</p>'+
+   (mode==='host'?btn('begin','Iniciar partida','sun'):'<p>Aguarde o primeiro jogador iniciar a partida.</p>')));
+ if(mode==='host'&&!loaded){
+   let button=$('[data-go="begin"]');button.disabled=true;
+   Art.ready.then(()=>button.disabled=false)
+ }
+}
+function invitation(pin){
+ typed=pin;
+ setScreen('invite',panel('CONVITE  •  2P','Entrar na sala',
+  '<div class="pin">'+pin+'</div><p>Jogue com Caio ao lado de Lia.</p>'+btn('join','Entrar na sala','sun')));
+ $('#turnAction span').textContent='Entrar na sala '+pin;
+ $('#turnInfo').textContent='Você recebeu um convite para jogar em dupla.';
 }
 function backAction(){
- if(screen==='home'){if(Mar)Mar.quit();return}
+ if(screen==='home')return;
  if(active){
    if(screen==='help'){pauseMenu();return}
    if(screen==='over'){home();return}
    if(screen==='exit'){pauseMenu();return}
    setPause(!paused);return
  }
- if(['duo','solo','help'].includes(screen))home();else duo();
+ if(['duo','solo','help','invite','disconnected'].includes(screen))home();else duo();
 }
 function command(go){
  SE.unlock();if(go!=='audio')SE.play('tap');
+ if(go.startsWith('digit')){editDigit(go.slice(-1));return}
+ if(['duo','solo','host','lia','caio','list','join','begin','retry','again','resume'].includes(go))enterFull();
  switch(go){
    case 'duo':duo();break;
    case 'solo':solo();break;
-   case 'full':
-     if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-     else if(document.fullscreenEnabled)document.documentElement.requestFullscreen().catch(()=>{});
-     break;
+   case 'full':toggleFull();break;
+   case 'reload':location.reload();break;
+   case 'turn':
+     if(screen==='invite'){command('join');return}
+     enterFull(true);break;
    case 'audio':setMuted(!muted);break;
    case 'help':help();break;
    case 'back':backAction();break;
    case 'home':home();break;
-   case 'host':mode='host';waiting('host','Criando sala','Ative o Bluetooth se solicitado.');Mar.host();break;
-   case 'list':list();break;
-   case 'settings':pairSettings=screen==='peers';Mar.settings();break;
+   case 'host':connect('host');break;
+   case 'list':keypad();break;
+   case 'del':editDigit('del');break;
+   case 'join':if(/^\d{6}$/.test(typed))connect('guest',typed);break;
+   case 'share':share();break;
    case 'begin':if(paired&&mode==='host'&&loaded)begin(0,0,0);break;
    case 'lia':case 'caio':mode='solo';if(loaded)begin(go==='caio'?1:0,0,0);else Art.ready.then(()=>{if(screen==='solo'&&mode==='solo')begin(go==='caio'?1:0,0,0)});break;
    case 'pause':setPause(true);break;
@@ -131,18 +242,14 @@ function command(go){
    case 'retry':if(game)begin(game.choice,game.stage,game.base,game.baseTotal);break;
    case 'again':if(game)begin(game.choice,0,0);break;
    case 'exit':setScreen('exit',panel('ENCERRAR PARTIDA','Sair da luta?','<p>O progresso desta partida será perdido.</p>'+btn('resume','Continuar','sun')+link('home','Sair para o menu'),'compact'));break;
-   default:if(go.startsWith('peer')){
-     let a=addr[Number(go.slice(4))];if(a){
-       mode='guest';waiting('join','Conectando','Procurando a sala em '+safe(a.name)+'…');Mar.join(a.address)
-     }
-   }
  }
 }
+
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-go]');if(b&&!b.disabled)command(b.dataset.go);
 });
 document.addEventListener('contextmenu',e=>e.preventDefault());
-function transmit(s){if(Mar&&paired)Mar.send(s)}
+function transmit(s){if(paired)Rooms.send(s)}
 function resetSession(){
  paused=false;active=true;prev=null;view=null;remoteMask=0;step=0;sync=0;clock=0;frames=0;
  clearInput();pendingEvents=[];Art.reset();setScreen('play','');SE.pause(hidden);
@@ -154,13 +261,13 @@ function begin(choice,stage,base,baseTotal=0){
  publish(true);Art.draw(view,0,0)
 }
 function pauseMenu(){
- setScreen('pause',panel(mode==='solo'?'MODO SOLO':'DUPLA BLUETOOTH','Jogo pausado',
+ setScreen('pause',panel(mode==='solo'?'MODO SOLO':'JOGO EM DUPLA','Jogo pausado',
  btn('resume','Continuar','sun')+btn('help','Como jogar')+link('exit','Sair da partida'),'compact',false));
 }
 function setPause(on,fromPeer=false){
  if(!active||screen==='over'||on===paused)return;
  if(mode==='guest'&&!fromPeer){transmit(on?'P':'R');if(!on)return}
- if(hidden&&!on){transmit('P');return}
+ if((hidden||innerHeight>=innerWidth)&&!on){transmit('P');return}
  if(!on&&mode==='guest')latest=performance.now();
  paused=on;clearInput();remoteMask=0;if(game&&game.two)game.press(1,0);
  if(mode==='host')transmit(on?'P':'R');
@@ -210,10 +317,10 @@ function receive(s){
    return
  }
  if(mode!=='guest')return;
- if(s==='B'){resetSession();latest=performance.now();if(hidden)setPause(true);return}
+ if(s==='B'){resetSession();latest=performance.now();if(hidden||innerHeight>=innerWidth)setPause(true);return}
  if(s[0]!=='S'||!active)return;
  let state,ev;
- try{[state,ev]=JSON.parse(s.slice(1));if(!valid(state,ev))throw Error()}catch(e){error('Dados incompatíveis. Confira a versão do jogo nos dois celulares.');return}
+ try{[state,ev]=JSON.parse(s.slice(1));if(!valid(state,ev))throw Error()}catch(e){error('Dados incompatíveis. Recarregue a página nos dois celulares.');return}
  prev=view&&view[1]===state[1]?view:null;view=state;latest=performance.now();
  track(view[1]+1);Art.effect(ev);
  if(view[3]==='won'||view[3]==='lost'){Art.draw(view,1,0);finish()}
@@ -232,20 +339,23 @@ function lifecycle(on){
  hidden=on;clearInput();clock=0;
  if(on&&active&&!paused&&screen==='play')setPause(true);
  SE.pause(hidden||paused);
- if(!on&&pairSettings){pairSettings=false;if(screen==='peers')list()}
 }
-window.fromAndroid=(type,arg)=>{
- if(type==='pause'||type==='resume'){lifecycle(type==='pause');return}
- if(type==='back'){backAction();return}
+function roomEvent(type,arg){
  if(type==='error'){
-   if(screen==='over'){paired=false;mode='solo';setScreen('disconnected',panel('FIM DA PARTIDA','Dupla encerrada','<p>O outro celular saiu da sala. Placar da dupla &nbsp; <strong>'+view[6]+' pontos</strong></p>'+btn('home','Voltar ao menu','sun'),'compact',false));active=false;return}
-   if(mode||screen==='duo'||screen==='error')error(arg);return
+   if(screen==='over'){leave();setScreen('disconnected',panel('FIM DA PARTIDA','Dupla encerrada','<p>O outro jogador saiu da sala.</p>'+btn('home','Voltar ao menu','sun'),'compact',false));return}
+   if(mode)error(arg);return
  }
  if(type==='data'){receive(arg);return}
- if(type==='connected'&&(screen==='host'||screen==='join')){lobby(arg);return}
- if(type==='list'&&screen==='list')peers(arg);
- if(type==='listening'&&screen==='host')waiting('host','Sala aberta','No outro celular, toque em <strong>Entrar na sala</strong> e escolha <strong>'+safe(arg)+'</strong>. Mantenha esta tela aberta.');
-};
+ if(type==='connected'&&(screen==='host'||screen==='join')){code=arg;lobby();return}
+ if(type==='listening'&&screen==='host'){code=arg;openRoom()}
+}
+window.addEventListener('pageshow',e=>{if(e.persisted&&mode&&mode!=='solo')duo()});
+document.addEventListener('paste',e=>{
+ if(screen!=='keypad')return;
+ const pasted=e.clipboardData?.getData('text').trim().match(/^(?:.*#sala=)?(\d{6})$/);
+ if(pasted){typed=pasted[1];renderDigits();e.preventDefault()}
+});
+
 document.addEventListener('visibilitychange',()=>lifecycle(document.hidden));
 /* Multitouch: each action has an independent pointer. Keyboard controls also work offline. */
 const pointers=new Map(),joy=$('#joy'),stick=$('#joy b');
@@ -295,6 +405,11 @@ const keyMap={ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8,KeyA:1,KeyD:2,KeyW:
 document.addEventListener('keydown',e=>{
  SE.unlock();
  if(e.code==='Escape'&&!e.repeat){backAction();return}
+ if(screen==='keypad'&&!e.ctrlKey&&!e.metaKey){
+   if(/^\d$/.test(e.key)||e.key==='Backspace'){e.preventDefault();editDigit(e.key==='Backspace'?'del':e.key)}
+   if(e.key==='Enter'&&typed.length===6){e.preventDefault();command('join')}
+   return
+ }
  if(screen==='play'&&keyMap[e.code]){e.preventDefault();keys|=keyMap[e.code];updateInput()}
 });
 document.addEventListener('keyup',e=>{keys&=~(keyMap[e.code]||0);updateInput()});
@@ -321,12 +436,13 @@ function run(now){
  frames++;
 }
 setMuted(!!restore('mute'));home();
-Art.ready.then(()=>{loaded=true}).catch(e=>{setScreen('missing',panel('MARÉ DE AÇO','Falha ao carregar','<p>Reinstale o jogo e tente de novo.</p>'))});
-window.addEventListener('resize',()=>{
- if(!Mar&&innerHeight>=innerWidth&&active&&screen==='play')setPause(true);
-});
-document.addEventListener('fullscreenchange',()=>{
- $('#fullKey').setAttribute('aria-label',document.fullscreenElement?'Sair da tela cheia':'Tela cheia');size();
-});
+Art.ready.then(()=>{loaded=true}).catch(()=>{leave();setScreen('missing',panel('MARÉ DE AÇO','Falha ao carregar','<p>Confira a internet e recarregue a página.</p><button class="cta sun" data-go="reload">Recarregar</button>','compact',false))});
+function checkInvite(){
+ const pin=location.hash.match(/^#sala=(\d{6})$/);
+ if(!pin||active)return;
+ leave();invitation(pin[1]);
+ history.replaceState(null,'',location.pathname+location.search)
+}
+checkInvite();window.addEventListener('hashchange',checkInvite);
 requestAnimationFrame(run);
 })();
