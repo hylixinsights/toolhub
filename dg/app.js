@@ -166,9 +166,9 @@ function help(){
  setScreen('help',panel('CONTROLES','Como jogar',
  '<div class="keys">'+keys.map(a=>'<div style="color:'+a[2]+'">'+icon(a[0])+a[1]+'</div>').join('')+'</div>'+
  '<p>Segure <strong>soco</strong> para fazer um combo. Pule e ataque para dar uma voadora. Toque no raio aceso para usar o especial.</p>'+
- '<p>Perto de um objeto, toque em <strong>Pegar</strong> no lugar do soco. Aponte com o direcional e toque de novo para <strong>lançar</strong>. No teclado, use J nas duas ações.</p>'+
- '<p>Pise nos kits de cura. Em dupla, fique perto do parceiro caído para reanimá-lo. Siga a seta para avançar.</p>'+
- '<p class="tip"><strong>Teclado</strong> &nbsp; Setas ou WASD para andar &nbsp;·&nbsp; J soco &nbsp;·&nbsp; K chute<br>Espaço pula &nbsp;·&nbsp; L especial &nbsp;·&nbsp; Esc pausa</p>'+
+ '<p>Aproxime-se de um objeto e toque em <strong>Pegar</strong>. Mire e toque em <strong>Lançar</strong>. Cuidado, o arremesso também acerta o parceiro!</p>'+
+ '<p>Pule ou saia da faixa para desviar de facas e tiros. Pise nos kits de cura. Fique perto do parceiro caído para reanimá-lo.</p>'+
+ '<p class="tip"><strong>Teclado</strong> &nbsp; Setas ou WASD para andar &nbsp;·&nbsp; J soco, pegar e lançar<br>K chute &nbsp;·&nbsp; Espaço pula &nbsp;·&nbsp; L especial &nbsp;·&nbsp; Esc pausa</p>'+
  btn('back','Entendi','sun'),'help'))
 }
 function duo(){
@@ -452,14 +452,16 @@ function publish(force){
 }
 function valid(s,ev){
  const nums=a=>a.every(n=>Number.isFinite(n)&&Math.abs(n)<1e8);
- const unit=a=>Array.isArray(a)&&a.length===17&&['p1','p2','e1','e2','e3','boss'].includes(a[1])&&Number.isInteger(a[0])&&nums(a.slice(2))&&a[8]>0;
+ const unit=a=>Array.isArray(a)&&a.length===17&&['p1','p2','e1','e2','e3','blade','pulse','boss'].includes(a[1])&&Number.isInteger(a[0])&&nums(a.slice(2))&&a[8]>0;
  const prop=a=>Array.isArray(a)&&a.length===9&&nums(a)&&[0,1,2,3].includes(a[1])&&
    [0,1,2].includes(a[5])&&(a[5]?[1,2].includes(a[6]):a[6]===0)&&[-1,1].includes(a[8]);
- return Array.isArray(s)&&s.length===13&&[0,1,2].includes(s[1])&&['intro','fight','fall','go','clear','lost','won'].includes(s[3])
+ const shot=a=>Array.isArray(a)&&a.length===6&&nums(a)&&Number.isInteger(a[0])&&[0,1].includes(a[1])&&[-1,1].includes(a[4]);
+ return Array.isArray(s)&&s.length===14&&[0,1,2].includes(s[1])&&['intro','fight','fall','go','clear','lost','won'].includes(s[3])
    &&nums([s[0],s[2],...s.slice(4,9)])&&Array.isArray(s[9])&&s[9].length===2&&s[9].every(unit)
    &&Array.isArray(s[10])&&s[10].length<=10&&s[10].every(unit)
    &&Array.isArray(s[11])&&s[11].length<10&&s[11].every(a=>Array.isArray(a)&&a.length===3&&nums(a))
    &&Array.isArray(s[12])&&s[12].length<=9&&s[12].every(prop)
+   &&Array.isArray(s[13])&&s[13].length<=16&&s[13].every(shot)
    &&Array.isArray(ev)&&ev.length<=24&&ev.every(a=>Array.isArray(a)&&a.length===4&&typeof a[0]==='string'&&nums(a.slice(1)));
 }
 function receive(s){
@@ -504,10 +506,10 @@ function smooth(now){
  if(!prev||!view)return view;
  const f=Math.max(0,Math.min(1,(now-latest)/40));if(f>=1)return view;
  let snap=view.slice();snap[5]=Math.round(prev[5]+f*(view[5]-prev[5]));
- for(let j of [9,10,12])snap[j]=view[j].map(p=>{
+ for(let j of [9,10,12,13])snap[j]=view[j].map(p=>{
     let from=prev[j].find(a=>a[0]===p[0]);if(!from)return p;
     if(j===12&&(p[5]!==2||from[5]!==2))return p;
-    let out=p.slice();for(let k=2;k<=4;k++)out[k]=Math.round(from[k]+(p[k]-from[k])*f);return out;
+    let out=p.slice();for(let k=2;k<=(j===13?3:4);k++)out[k]=Math.round(from[k]+(p[k]-from[k])*f);return out;
  });
  return snap
 }

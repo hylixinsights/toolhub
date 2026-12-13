@@ -5,10 +5,28 @@ const $=s=>document.querySelector(s);
 const c=$('#scene').getContext('2d',{alpha:false}),u=$('#hud').getContext('2d');
 c.imageSmoothingEnabled=false;
 const assets={},kinds=['p1','p2','e1','e2','e3','boss'],stages=['far1','far2','far3','near1','near2','near3'];
+const bossColors=['#ff9346','#e779ff','#52e6ef'];
+let bosses;
+function costume(source,colors){
+ const tile=document.createElement('canvas');tile.width=source.width;tile.height=source.height;
+ const ctx=tile.getContext('2d');ctx.drawImage(source,0,0);
+ const image=ctx.getImageData(0,0,tile.width,tile.height),d=image.data;
+ for(let i=0;i<d.length;i+=4){
+   const rgb=colors[d[i]*65536+d[i+1]*256+d[i+2]];
+   if(rgb){d[i]=rgb>>16;d[i+1]=rgb>>8&255;d[i+2]=rgb&255}
+ }
+ ctx.putImageData(image,0,0);return tile
+}
 const ready=Promise.all(kinds.concat(stages).map(key=>new Promise((ok,no)=>{
  const im=assets[key]=new Image();im.onload=ok;im.onerror=()=>no(new Error(key));
  im.src=(kinds.includes(key)?'fighters/':'bg/')+key+'.png';
-})));
+}))).then(()=>{
+ bosses=g.MareChampions.build(assets);
+ assets.blade=costume(assets.e2,{0x643fbb:0x15805f,0x9360ec:0x36d182,0xc39bff:0xabffb9,0x613db4:0x268560,
+   0x513291:0x125251,0x291945:0x0c2839,0x462377:0x174552,0xf74779:0xffcf42,0x81204c:0x8a4825,0xc72360:0xee801b,0xff87a4:0xfff9b3});
+ assets.pulse=costume(assets.e1,{0xf74779:0xff9335,0x4b193b:0x56203c,0xff87a4:0xffeb84,0xc72360:0xd1440e,0x81204c:0x972836,
+   0x526583:0x6a53bf,0x94a6bc:0xbfa8ff,0x313753:0x352779,0x464f6d:0x523298});
+});
 const color=k=>k==='p1'?'#65ffe6':'#ffcb54',name=k=>k==='p1'?'LIA':'CAIO';
 const dark='#080c25',red='#ff5361',ice='#80f9ff',gold='#ffce56',tau=Math.PI*2;
 const props=g.MareProps,jab=$('.jab'),caption=jab.querySelector('span'),keyboard=matchMedia('(pointer:fine)');
@@ -82,8 +100,8 @@ let effects=[];
 function effect(ev){
  for(const [k,x,y,dir] of ev){
   SFX.play(k);
-  if(['start','win','lose','wave','toss'].includes(k))continue;
-  effects.push({k,x,y,dir,t:0,life:k==='break'?26:k==='special'?19:k==='ko'||k==='pickup'||k==='revive'?34:10});
+  if(['start','win','lose','wave','toss','danger','knife','shot'].includes(k))continue;
+  effects.push({k,x,y,dir,t:0,life:k==='friendly'?46:k==='break'?26:k==='special'?19:k==='ko'||k==='pickup'||k==='revive'?34:10});
  }
  if(effects.length>40)effects=effects.slice(-40)
 }
@@ -92,7 +110,9 @@ function fx(delta,cam){
    const k=a.k,x=Math.round(a.x-cam),y=a.y,d=a.dir,f=a.t/a.life;
    a.t+=delta;
    c.save();c.translate(x,y);c.globalAlpha=Math.min(1,1.5-f*1.5);
-   if(k==='break'){
+   if(k==='friendly'){
+     text('FOGO AMIGO  −'+d,Math.max(54,Math.min(426,x)),y-17*f,11,'#ff9a80','center','Barlow',3);
+   }else if(k==='break'){
      // Chips fan out from the impact. Keep the burst deterministic on both phones.
      const tint=['#ffc574','#f45d51','#ffa056','#f5c678'][d]||gold;
      for(let i=0;i<14;i++){
@@ -138,15 +158,51 @@ function fx(delta,cam){
  }
  effects=effects.filter(a=>a.t<a.life)
 }
-function drawFighter(p,cam,t,held){
+function blade(){
+ poly(c,dark,-11,-2,-6,-2,-6,-5,-2,-5,-2,-3,7,-3,15,0,7,4,-2,4,-2,6,-6,6,-6,3,-11,3);
+ rect(c,-10,-1,6,3,'#ff6634');rect(c,-5,-4,2,9,'#ffd555');
+ poly(c,'#a2c5ed',-3,-2,6,-2,13,0,6,3,-3,3);
+ poly(c,'#fff',-3,-2,6,-2,13,0,-3,0)
+}
+function spark(x,y,r){
+ ellipse(x,y,r+5,r+5,'#ff315244');ellipse(x,y,r+2,r+2,'#ff3171ad');
+ ellipse(x,y,r,r,'#ffb151');ellipse(x,y,r*.63,r*.63,'#fffbdc')
+}
+function drawShot([,type,X,Y,dir,age],cam){
+ const x=X-cam,y=Y-28;
+ c.save();c.translate(x,y);c.scale(dir,1);
+ ellipse(0,28,9,2,'#09052178');
+ if(type){
+   poly(c,'#ff498395',-34,0,0,-5,0,5);
+   poly(c,'#ffcc59',-25,0,0,-3,0,3);
+   rect(c,-17,-1,17,2,'#fffccb');spark(0,0,5+age%2);
+ }else{
+   rect(c,-26,-2,16,1,'#ffe463af');rect(c,-20,1,15,1,'#fff8dcee');
+   c.rotate(Math.sin(age*.35)*.22);blade()
+ }
+ c.restore()
+}
+function warning(p,cam,t){
+ const x=p[2]-cam,y=p[3],dir=p[5],span=Math.max(0,dir===1?480-x:x);
+ const col=p[16]===3?'#ffcf4e':'#ff5980',urgent=p[13]<15;
+ c.save();c.translate(x,y);c.scale(dir,1);
+ rect(c,0,-11,span,22,col+(urgent?'57':'2a'));
+ for(const v of [-11,10])rect(c,0,v,span,1,col+'ca');
+ for(let i=12+t%30;i<span-9;i+=30){
+   poly(c,urgent?'#fffbc3':col,i,-4,i+4,-4,i+8,0,i+4,4,i,4,i+4,0);
+ }
+ c.restore()
+}
+function drawFighter(p,cam,t,held,stage){
  let [id,kind,X,Y,h,dir,frame,hp,max,charge,chain,flash,inv,tell,revive,down,slam]=p;
  let x=Math.round(X-cam),y=Math.round(Y),hero=kind==='p1'||kind==='p2';
  if(!assets[kind]||x< -45||x>525)return;
  if(!hero&&down>19&&Math.floor(down/4)%2)return;
- let high=kind==='boss'?73:kind==='e3'?65:60,ty=y-h-high;
+ const boss=kind==='boss',scale=boss?MareGame.champions[stage].scale:1;
+ let high=boss?[70,67,71][stage]*scale:kind==='e3'?65:60,ty=y-h-high;
  const lift=held?Math.min(1,held[7]/8):0;
  if(held)ty=Math.min(ty,y-h-Math.round(62*lift)-props.sizes[held[1]][1]-3);
- c.save();c.translate(x,y-h);c.scale(dir,1);
+ c.save();c.translate(x,y-h);c.scale(dir*scale,scale);
  if(inv&&t%7<3&&flash===0)c.globalAlpha=.55;
  if(frame===18&&hero){
    for(let n=3;n>0;n--){c.globalAlpha=.15;c.drawImage(assets[kind],frame*112,0,112,96,-56-n*5,-86,112,96)}
@@ -158,7 +214,17 @@ function drawFighter(p,cam,t,held){
    const legs=frame>=2&&frame<=5?frame:0;
    c.drawImage(assets[kind],legs*112,54,112,42,-56,-32,112,42);
    c.drawImage(assets[kind],18*112,0,112,56,-56,-86,112,56);
- }else c.drawImage(assets[kind],(held?17:frame)*112,0,112,96,-56,-86,112,96);
+ }else c.drawImage(boss?bosses[stage]:assets[kind],(held?17:frame)*112,0,112,96,-56,-86,112,96);
+ if(hp&&frame<=9){
+   if(kind==='blade'&&frame<=8&&frame!==7){
+     c.save();c.translate(frame===8?18:20,-35);
+     c.rotate(tell?-1.05:-.64);c.scale(.8,.8);blade();c.restore()
+   }
+   if(kind==='pulse'||(boss&&slam===4&&tell)){
+     const dx=frame===9||frame===7?39:20;
+     spark(dx,boss?-31:-35,tell?Math.max(3,8-tell*.1):3);
+   }
+ }
  c.restore();
  if(held)props.paint(c,held[1],x+dir*10,y-h-Math.round(62*lift));
  if(hero){
@@ -176,9 +242,15 @@ function drawFighter(p,cam,t,held){
      rect(c,x-12,ty,24,4,dark);rect(c,x-11,ty+1,Math.max(1,Math.round(22*hp/max)),2,red)
    }
    if(tell){
-     const ty2=ty-(kind==='boss'?0:5);
-     poly(u,'#ff3949',x,ty2-15,x+6,ty2-8,x,ty2-1,x-6,ty2-8);
-     text('!',x,ty2-4.8,9,'white');
+     const ty2=Math.max(65,ty-(boss?0:5));
+     if(slam>=3){
+       const col=slam===3?'#ffe46d':'#ff6680',px=Math.max(19,Math.min(461,x));
+       rect(u,px-19,ty2-14,38,14,dark);rect(u,px-19,ty2-1,38,1,col);
+       text(slam===3?'FACA!':'TIRO!',px,ty2-3.7,10,col);
+     }else{
+       poly(u,'#ff3949',x,ty2-15,x+6,ty2-8,x,ty2-1,x-6,ty2-8);
+       text('!',x,ty2-4.8,9,'white');
+     }
    }
  }
 }
@@ -266,9 +338,19 @@ function wideLayer(image,stage){
  ctx.drawImage(tile,0,vertical+269,span,1,0,vertical+270,span,vertical);
  return tile;
 }
+function bossBar(p,stage){
+ const co=bossColors[stage],hp=p[7]/p[8];
+ poly(u,'#08081eee',129,223,353,223,347,242,123,242);
+ poly(u,co,129,223,133,223,127,242,123,242);
+ poly(u,co,136,230,140,232,142,227,145,232,149,230,147,237,138,237);
+ text(MareGame.champions[stage].name,153,236,10.5,co,'left');
+ meter(205,229,113,7,hp,hp<.24?red:co);
+ for(let n=1;n<8;n++)rect(u,205+113*n/8,229,.85,7,'#090a28a0');
+ text(Math.ceil(hp*100)+'%',332,236,9.5,'#fff')
+}
 function draw(s,me,delta){
  if(!s)return;
- const [tick,stage,wave,phase,timer,cam,score,total,shake,heroes,enemies,items,objects]=s;
+ const [tick,stage,wave,phase,timer,cam,score,total,shake,heroes,enemies,items,objects,shots]=s;
  const n=stage+1,level=MareGame.levels[stage];
  const x=Math.round(cam),t=tick,extra=(c.canvas.width-480)/2;
  // Android can reset the context when changing orientation or entering fullscreen.
@@ -319,6 +401,7 @@ function draw(s,me,delta){
  let units=heroes.concat(active).sort((a,b)=>a[3]-b[3]);
  for(let p of units){
     const px=p[2]-x;
+    if(p[13]&&p[16]>=3)warning(p,x,t);
     if(p[13]&&p[16]===1)ellipse(px,p[3],68,35,t%8>3?'#ff00386c':'#fa173344');
     if(p[13]&&p[16]===2){
       c.save();c.translate(Math.round(px),p[3]);c.scale(p[5],1);
@@ -329,25 +412,24 @@ function draw(s,me,delta){
       }
       c.restore();
     }
-    ellipse(px,p[3],p[1]==='boss'?26:19,4,'#07052280');
+    const boss=p[1]==='boss';
+    ellipse(px,p[3],boss?39:19,boss?7:4,'#07052280');
  }
  const layers=units.concat(visible.filter(o=>!o[5])).sort((a,b)=>a[3]-b[3]);
  for(let p of layers){
    if(p.length===9){
      const behind=heroes.some(q=>q[3]<=p[3]&&Math.abs(q[2]-p[2])<26&&Math.abs(q[3]-p[3])<33);
      furniture(p,x,t,p===target,behind)
-   }else drawFighter(p,x,t,carrying(p))
+   }else drawFighter(p,x,t,carrying(p),stage)
  }
  for(let a of items)item(a,x,t);
  for(let o of visible)if(o[5]===2)furniture(o,x,t);
+ for(let s of shots)drawShot(s,x);
  fx(delta,x);c.restore();
  let grad=c.createLinearGradient(0,0,0,48);grad.addColorStop(0,'#07072280');grad.addColorStop(1,'#08082400');rect(c,0,0,c.canvas.width,48,grad);
  scoreboard(heroes,me,score,level,wave);
  let boss=enemies.find(p=>p[1]==='boss');
- if(boss&&boss[7]){
-   rect(u,159,55,162,12,dark);text('TITÃ',176,64.6,10,'#ffafad');
-   meter(192,58,125,6,boss[7]/boss[8],red);
- }
+ if(boss&&boss[7])bossBar(boss,stage);
  if(phase==='intro')banner(level,'FASE  0'+(stage+1)+'   /   03',gold);
  if(phase==='clear')banner(stage===2?'PORTO LIBERTADO!':'FASE CONCLUÍDA','+ 1.000  PONTOS','#60ffeb');
  if(phase==='go'){
@@ -356,11 +438,12 @@ function draw(s,me,delta){
     text('AVANCE',403+j,105,15,dark);
  }
  if(phase==='fight'&&heroes.some(p=>p[7]===0))text('Fique perto do parceiro para reanimá-lo',240,253,8,'#fff','center','Ox',2.8);
- else if(phase==='fight'&&enemies.some(e=>e[13]&&e[16])&&stage<2)text('Pule ou saia da área vermelha!',240,253,8,'#fff','center','Ox',2.6);
+ else if(phase==='fight'&&(shots.length||enemies.some(e=>e[13]&&e[16]>=3)))text('Pule ou saia da faixa!',240,254,9.5,'#ffef9b','center','Ox',2.7);
+ else if(phase==='fight'&&enemies.some(e=>e[13]&&e[16]))text('Pule ou saia da área vermelha!',240,253,8,'#fff','center','Ox',2.6);
  else if(usable&&(held||target)){
-   const hint=held?(keyboard.matches?'Mire e aperte J para lançar':'Mire e toque em LANÇAR'):
+   const hint=held&&heroes.length===2?'Cuidado com o parceiro ao lançar!':held?(keyboard.matches?'Mire e aperte J para lançar':'Mire e toque em LANÇAR'):
      propNames[target[1]].toUpperCase()+'  •  '+(keyboard.matches?'J para pegar':'Toque em PEGAR');
-   text(hint,240,252,10,held?'#ffdf79':'#87ffed','center','Ox',3)
+   text(hint,240,254,held&&heroes.length===2?8.7:10,held?'#ffdf79':'#87ffed','center','Ox',3)
  }
  else if(phase==='fight'&&stage===0&&wave===0&&tick<427)
    text(objects.length===9&&!objects.some(o=>o[5])?'Chegue perto dos objetos para pegá-los':'Segure o soco para fazer um combo',240,253,8.6,'#fff','center','Ox',2.8);

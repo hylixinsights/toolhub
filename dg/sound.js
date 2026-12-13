@@ -244,6 +244,10 @@
       case 'jump':    fx('rise', .44, 1 + r); break;
       case 'lift':    fx('wood', .4, 5); fx('rise', .38, 8, .022); break;
       case 'toss':    fx('swing', .75, -6 + r); break;
+      case 'danger':  fx('crash', .69, -7); arpeggio([53,48,41], .13, .62); break;
+      case 'knife':   fx('swing', .51, 4); fx('bell', .36, 9); break;
+      case 'shot':    fx('rise', .45, -4); fx('hit', .44, 10); break;
+      case 'friendly':fx('rim', .45, 2); fx('rim', .45, -5, .065); break;
       case 'break':   fx('wood', .92, -5 + r); fx('wood', .54, 6 + r, .052); fx('hit', .5, -9); break;
       case 'special': fx('charge', .65, 0); fx('crash', .62, -1, .21); break;
       case 'pickup':  arpeggio([76, 81, 88], .064, .47); break;
