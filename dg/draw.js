@@ -274,5 +274,13 @@ function draw(s,me,delta){
  if(phase==='fight'&&mine[9]===100&&mine[7]&&stage===0&&tick%130<82)
    text('ESPECIAL PRONTO',240,64,12,gold,'center','Barlow',2.6)
 }
-g.MareDraw={ready,draw,effect,reset:()=>{effects=[]},portrait};
+function reset(){
+ effects=[];backdrop=null;
+ for(const ctx of [c,u]){
+   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+ }
+ players[0](null,false);players[1](null,false);
+ put(scoreEl,'000000');put(stageEl,'');$('.power').classList.remove('full')
+}
+g.MareDraw={ready,draw,effect,reset,portrait};
 })(window);

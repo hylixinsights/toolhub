@@ -9,7 +9,7 @@
 <meta name="description" content="Jogue com Lia e Caio em três fases. Jogue sozinho ou em dupla pelo navegador. Crie uma sala e compartilhe o código.">
 <link rel="icon" href="icon.png" type="image/png">
 <link rel="preload" as="image" href="capa.png">
-<link rel="stylesheet" href="ui.css?v=room5">
+<link rel="stylesheet" href="ui.css?v=dupla6">
 </head>
 <body>
 <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -28,6 +28,7 @@
 <symbol id="gamepad" viewBox="0 0 32 24"><path d="M10 4h12q4 0 5 5l2 9q0 5-5 2l-4-4h-8l-4 4q-5 3-5-2l2-9q1-5 5-5Z M7 10h6m-3-3v6m10-2h2m0-3h2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 </defs>
 </svg>
+<div id="viewport">
 <div id="edge"></div>
 <div id="shell">
  <div id="cover"></div>
@@ -63,10 +64,13 @@
   <p id="turnInfo">Jogue sozinho ou em dupla, direto no navegador.</p>
   <button id="turnAction" class="cta sun" data-go="turn"><span>Abrir em tela cheia</span></button>
   <button id="turnShare" class="cta sea" data-go="sendInvite" hidden><span>Compartilhar convite</span></button>
+  <button id="turnDuo" class="cta" data-go="duo" hidden><span>Jogar em dupla</span></button>
+  <button id="turnHome" class="cta" data-go="home" hidden><span>Voltar ao menu</span></button>
   <p class="portraitHint">Na dupla, abra a sala em um celular e use o código ou o QR Code no outro.</p>
  </div>
 </section>
 <div id="notice" role="status" hidden></div>
-<script src="sound.js"></script><script src="engine.js?v=room5"></script><script src="draw.js?v=room5"></script>
-<script src="room-vendor.js"></script><script src="rooms.js?v=room5"></script><script src="app.js?v=room5"></script>
+</div>
+<script src="sound.js"></script><script src="engine.js?v=dupla6"></script><script src="draw.js?v=dupla6"></script>
+<script src="room-vendor.js"></script><script src="rooms.js?v=dupla6"></script><script src="app.js?v=dupla6"></script>
 </body></html>

@@ -45,12 +45,14 @@ function leave(){
  if(!s)return;
  stopTimers(s);
  if(s.channel?.open)try{s.channel.send('!bye')}catch(_){}
- s.peer?.destroy();
+ try{s.peer?.destroy()}catch(_){}
 }
 function send(msg){
  const s=current,c=s?.channel;
  if(!s?.online||!c?.open||typeof msg!=='string'||msg.length>4096)return;
- if(msg[0]==='S'&&c.dataChannel?.bufferedAmount>12000&&!msg.includes('"lost"')&&!msg.includes('"won"'))return;
+ // The round prefix is @xxxxxxxx:. Always deliver the opening and final frames.
+ if(c.dataChannel?.bufferedAmount>12000&&msg.startsWith('S',10)&&
+    !msg.startsWith('S[[0,',10)&&!msg.includes('"lost"')&&!msg.includes('"won"'))return;
  try{c.send(msg)}catch(_){s.dropped()}
 }
 function connect(role,number,handler,saved=null){
@@ -220,7 +222,7 @@ for(const event of ['pageshow','online','focus'])window.addEventListener(event,w
 for(const event of ['visibilitychange','resume'])document.addEventListener(event,wake);
 function invite(code){
  const url=new URL('./',location.href);
- url.hash='sala='+code;return url.href
+ url.searchParams.set('v','dupla6');url.hash='sala='+code;return url.href
 }
 function drawQR(el,code){
  if(!el||typeof qrcode!=='function')return;

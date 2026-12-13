@@ -4,9 +4,9 @@
 const $=q=>document.querySelector(q), menu=$('#menu'),sound=$('#soundKey'),arena=$('#arena'),pad=$('#pad');
 const Rooms=window.MareRooms,Art=window.MareDraw,SE=window.SFX;
 const levels=['Fácil','Normal','Difícil'];
-let difficulty=0;
+let difficulty=0,round='',remoteReady='',localReady='',readyTimeout=0;
 let mode='',screen='',paired=false,code='',typed='',game=null,view=null,prev=null;
-let loaded=false,muted=false,paused=false,hidden=false,active=false;
+let loaded=false,muted=false,paused=false,hidden=document.hidden,active=false;
 let scale=1,clock=0,step=0,sync=0,frames=0,input=0,keys=0,latest=0,lastInput=0,music=-2;
 let remoteMask=0,pendingEvents=[],best=0;
 const safe=s=>String(s).replace(/[<>&"']/g,a=>'&#'+a.charCodeAt(0)+';');
@@ -15,6 +15,7 @@ const btn=(act,label,style='',ico='')=>'<button data-go="'+act+'" class="cta '+s
 const link=(act,label,ico='')=>'<button class="textButton" data-go="'+act+'">'+(ico?icon(ico):'')+label+'</button>';
 const back='<button class="square back" aria-label="Voltar" data-go="back">'+icon('back')+'</button>';
 const panel=(k,title,html,cl='',canBack=true)=>'<div class="shade">'+(canBack?back:'')+'<section class="panel '+cl+'"><div class="kicker">'+k+'</div><h1>'+title+'</h1>'+html+'</section></div>';
+const canFull=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
 const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
 let manualWindow=false,changing=false,noticeTimer;
 function notice(msg){
@@ -32,7 +33,7 @@ async function enterFull(explicit=false){
  if(fsEl()){if(explicit)landscape();return}
  const request=el.requestFullscreen||el.webkitRequestFullscreen;
  if(!request){
-   if(explicit)notice('Gire o celular. Se as barras continuarem visíveis, abra o link no Chrome.');
+   adjust();if(explicit)notice(portrait?'Gire o celular para jogar.':'Tela ajustada ao navegador.');
    return
  }
  changing=true;
@@ -40,8 +41,8 @@ async function enterFull(explicit=false){
    await request.call(el,{navigationUI:'hide'});
    await landscape();
  }catch(e){
-   if(explicit)notice('O navegador não permitiu tela cheia. Abra o link diretamente no Chrome.');
- }finally{changing=false;size()}
+   if(explicit)notice('Tela ajustada ao espaço disponível.');
+ }finally{changing=false;adjust()}
 }
 function toggleFull(){
  if(!fsEl()){manualWindow=false;enterFull(true);return}
@@ -50,39 +51,65 @@ function toggleFull(){
  const exit=document.exitFullscreen||document.webkitExitFullscreen;
  if(exit)Promise.resolve(exit.call(document)).catch(()=>{});
 }
-function size(){
- const vw=innerWidth,vh=innerHeight;
+// Measure the part of the page actually visible on this phone, including when
+// the browser bars slide in/out or a rotated Safari tab still has a scroll offset.
+const viewport=$('#viewport'),shell=$('#shell'),vv=window.visualViewport;
+let portrait=false,layoutFrame=0,settleDelay=0,settleLate=0;
+let playBounds={x:0,y:0,width:0,height:0};
+function size(reportReady=true){
+ const vw=vv?.width||innerWidth,vh=vv?.height||innerHeight;
+ if(!(vw>0&&vh>0))return;
+ const x=vv?.offsetLeft||0,y=vv?.offsetTop||0;
+ portrait=vw<=vh;
+ Object.assign(viewport.style,{left:x+'px',top:y+'px',width:vw+'px',height:vh+'px'});
+ viewport.classList.toggle('portrait',portrait);
  scale=Math.min(vw/480,vh/270);
- if(!scale)return;
- const scene=$('#scene'),extra=Math.max(0,Math.min(200,Math.ceil((vw/scale-480)/2)));
+ const left=(vw-480*scale)/2,top=(vh-270*scale)/2;
+ const scene=$('#scene'),extra=Math.max(0,Math.min(200,Math.ceil(left/scale)));
  const w=480+2*extra;
+ playBounds={x:x+Math.max(0,left-extra*scale),y:y+top,width:Math.min(w*scale,vw),height:270*scale};
+ const css=viewport.style;
+ css.setProperty('--wing',extra+'px');
+ css.setProperty('--extra',Math.max(0,extra-6)+'px');
+ css.setProperty('--scale',String(scale));
+ // A single coordinate system for both centering and scale.
+ Object.assign(shell.style,{left:left+'px',top:top+'px',transform:'scale('+scale+')'});
+ shell.classList.toggle('narrow',extra<24);
  if(scene.width!==w){
    scene.width=w;scene.style.width=w+'px';scene.style.left=-extra+'px';
    if(loaded&&active&&view)Art.draw(view,mode==='guest'?1:0,0)
  }
- const css=document.documentElement.style;
- css.setProperty('--wing',extra+'px');
- css.setProperty('--extra',Math.max(0,extra-6)+'px');
- css.setProperty('--scale',String(scale));
- $('#shell').style.transform='scale('+scale+') translate(-50%,-50%)';
- $('#shell').classList.toggle('narrow',extra<24);
  const full=$('#fullKey');
- full.setAttribute('aria-label',fsEl()?'Sair da tela cheia':'Tela cheia');
+ full.setAttribute('aria-label',fsEl()?'Sair da tela cheia':canFull?'Tela cheia':'Reajustar tela');
  full.classList.toggle('isfull',!!fsEl());
- if(vw<=vh&&active&&screen==='play')setPause(true);
+ if(portrait&&active&&screen==='play')setPause(true);
+ if(paired&&reportReady)syncReady()
+}
+function adjust(){
+ if(!layoutFrame)layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;size()});
+ clearTimeout(settleDelay);clearTimeout(settleLate);
+ settleDelay=setTimeout(size,170);settleLate=setTimeout(size,600);
 }
 size();
-for(let ev of ['resize','orientationchange','fullscreenchange','webkitfullscreenchange']){
- (ev.endsWith('fullscreenchange')?document:window).addEventListener(ev,()=>{size();setTimeout(size,220)})
-}
-window.visualViewport?.addEventListener('resize',size);
-
+for(const ev of ['resize','orientationchange','scroll','focus'])window.addEventListener(ev,adjust,{passive:true});
+for(const ev of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(ev,adjust);
+for(const ev of ['resize','scroll'])vv?.addEventListener(ev,adjust,{passive:true});
+window.screen.orientation?.addEventListener?.('change',adjust);
 function save(key,val){try{localStorage.setItem('mare_'+key,String(val))}catch(e){}}
 function restore(key){try{return Number(localStorage.getItem('mare_'+key))||0}catch(e){return 0}}
 function setMuted(on){muted=on;SE.mute(on);sound.innerHTML=icon(on?'mute':'sound');sound.setAttribute('aria-pressed',String(!muted));save('mute',on?1:0)}
 function track(n){if(n!==music){music=n;SE.music(n)}}
 function setScreen(key,html){
- screen=key;menu.innerHTML=html;menu.hidden=!html;
+ screen=key;
+ if(['host','join','invite','retryJoin','lobby','error'].includes(key)){
+   const homeBtn='<button data-go="home" class="square back roomHome" aria-label="Voltar ao menu">'+icon('back')+'Início</button>';
+   html=html.replace(back,homeBtn);
+ }
+ menu.innerHTML=html;menu.hidden=!html;
+ $('#turnHome').hidden=key==='home';
+ $('#turnDuo').hidden=key!=='home';
+ $('#turnAction').dataset.go=key==='home'?'solo':'turn';
+ $('#turn').scrollTop=0;
  $('#turnShare').hidden=true;
  arena.hidden=!active;$('#cover').hidden=active;
  $('#edge').classList.toggle('playing',active);
@@ -90,17 +117,18 @@ function setScreen(key,html){
  $('#fullKey').hidden=false;
  $('#shell').classList.toggle('inFight',active&&!html);
  if(key!=='invite'){
-    $('#turnAction span').textContent=active?'Voltar à partida':'Abrir em tela cheia';
+    $('#turnAction span').textContent=key==='home'?'Jogar solo':active?'Voltar à partida':canFull?'Abrir em tela cheia':'Ajustar tela';
     $('#turnInfo').textContent=active?'Gire o celular para continuar.':'Jogue sozinho ou em dupla, direto no navegador.';
  }
  pad.hidden=!!html;
  if(!active)track(0);
+ adjust();
 }
 
 function leave(){
+ paired=false;mode='';typed=code='';difficulty=0;
+ clearMatch();
  Rooms.leave();
- mode='';paired=false;active=false;paused=false;game=null;view=null;prev=null;code='';remoteMask=0;pendingEvents=[];latest=0;
- clearInput();SE.pause(hidden);
 }
 function home(){
  leave();
@@ -124,7 +152,7 @@ function choose(i){
  if(mode==='host'&&screen==='lobby')transmit('D'+i);
 }
 function solo(){
- difficulty=0;
+ leave();
  let cards='<div class="fighters"><button data-go="lia"><canvas class="pix" width="74" height="73"></canvas>Lia<small>Mais velocidade</small></button><button data-go="caio"><canvas class="pix" width="74" height="73"></canvas>Caio<small>Mais força</small></button></div>';
  setScreen('solo',panel('MODO SOLO','Escolha seu lutador',chooser()+cards,'selectFighter'));
  const ports=menu.querySelectorAll('canvas');
@@ -242,19 +270,19 @@ function connect(role,n='',saved=null){
  Rooms.connect(role,n,roomEvent,saved);
 }
 function lobby(){
- paired=true;
+ clearMatch();paired=true;
  setScreen('lobby',panel('SALA  '+code,'Dupla pronta',
    '<div class="team"><div>1P &nbsp; LIA</div><span>+</span><div>2P &nbsp; CAIO</div></div>'+
    '<p>Você joga com <strong>'+(mode==='host'?'Lia':'Caio')+'</strong>.</p>'+
-   (mode==='host'?chooser()+btn('begin','Iniciar partida','sun'):
+   (mode==='host'?chooser()+'<p id="pairStatus" class="pairStatus" role="status"></p>'+btn('begin','Iniciar partida','sun'):
    '<p class="guestLevel">Dificuldade <strong id="chosenLevel" aria-live="polite">'+levels[difficulty]+'</strong></p>'+
    '<p>Aguarde o primeiro jogador iniciar a partida.</p>'),'lobby'));
  portraitRoom('Dupla pronta');
  if(mode==='host')transmit('D'+difficulty);
- if(mode==='host'&&!loaded){
-   let button=$('[data-go="begin"]');button.disabled=true;
-   Art.ready.then(()=>button.disabled=false)
- }
+ syncReady();
+ if(mode==='host')readyTimeout=setTimeout(()=>{
+   if(screen==='lobby'&&!remoteReady)$('#pairStatus').textContent='Atualize o jogo no segundo celular para continuar.';
+ },9000);
 }
 function invitation(pin){
  typed=pin;
@@ -268,7 +296,7 @@ function backAction(){
  if(active){
    if(screen==='help'){pauseMenu();return}
    if(screen==='over'){home();return}
-   if(screen==='exit'){pauseMenu();return}
+   if(screen==='restart'){pauseMenu();return}
    setPause(!paused);return
  }
  if(['duo','solo','help','invite','disconnected'].includes(screen))home();else duo();
@@ -296,13 +324,16 @@ function command(go){
    case 'join':if(/^\d{6}$/.test(typed))connect('guest',typed);break;
    case 'sendInvite':sendInvite();break;
    case 'share':share();break;
-   case 'begin':if(paired&&mode==='host'&&loaded)begin(0,0,0);break;
+   case 'begin':if(screen==='lobby'&&remoteReady==='yes'&&readyState()==='yes')startDuo();break;
    case 'lia':case 'caio':mode='solo';if(loaded)begin(go==='caio'?1:0,0,0);else Art.ready.then(()=>{if(screen==='solo'&&mode==='solo')begin(go==='caio'?1:0,0,0)});break;
    case 'pause':setPause(true);break;
    case 'resume':setPause(false);break;
-   case 'retry':if(game)begin(game.choice,game.stage,game.base,game.baseTotal);break;
-   case 'again':if(game)begin(game.choice,0,0);break;
-   case 'exit':setScreen('exit',panel('ENCERRAR PARTIDA','Sair da luta?','<p>O progresso desta partida será perdido.</p>'+btn('resume','Continuar','sun')+link('home','Sair para o menu'),'compact'));break;
+   case 'retry':if(game&&mode==='solo')begin(game.choice,game.stage,game.base,game.baseTotal);break;
+   case 'again':if(game){if(mode==='host')startDuo();else begin(game.choice,0,0)}break;
+   case 'restart':if(paused&&game)setScreen('restart',panel('REINICIAR PARTIDA','Recomeçar do zero?',
+     '<p>'+(paired?'Os dois jogadores voltam':'Você volta')+' à fase 1 com vida cheia e placar zerado.</p>'+
+     btn('confirmRestart','Sim, reiniciar','sun')+btn('back','Cancelar'),'compact',false));break;
+   case 'confirmRestart':if(paused&&game&&screen==='restart'){if(mode==='host')startDuo();else begin(game.choice,0,0)}break;
  }
 }
 
@@ -310,31 +341,89 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-go]');if(b&&!b.disabled)command(b.dataset.go);
 });
 document.addEventListener('contextmenu',e=>e.preventDefault());
-function transmit(s){if(paired)Rooms.send(s)}
+function transmit(s){
+ if(paired)Rooms.send(active&&round?'@'+round+':'+s:s)
+}
+function clearMatch(){
+ // A lobby can survive changing apps. A match never survives changing modes.
+ active=false;paused=false;game=null;view=null;prev=null;
+ clock=step=sync=frames=latest=lastInput=remoteMask=0;
+ round='';remoteReady='';localReady='';pendingEvents=[];best=0;
+ clearTimeout(readyTimeout);
+ clearInput();origin=null;Art.reset();
+ SE.pause(hidden);
+}
+function readyState(){
+ if(hidden||document.hidden)return 'away';
+ if(portrait)return 'rotate';
+ return loaded?'yes':'load'
+}
+function syncReady(){
+ if(!paired||!['lobby','prepare'].includes(screen))return;
+ const status=readyState();
+ if(mode==='guest'&&status!==localReady){
+   localReady=status;
+   transmit(screen==='prepare'?'A'+round+':'+status:'Y'+status)
+ }
+ if(mode!=='host')return;
+ const ready=remoteReady==='yes'&&status==='yes';
+ const hint=$('#pairStatus');
+ if(hint){
+   const msg=status!=='yes'?'Preparando sua tela…':remoteReady==='rotate'?'Aguardando o jogador 2 girar o celular.':
+     remoteReady==='away'?'Aguardando o jogador 2 voltar ao jogo.':
+     ready?'Tudo pronto para a fase 1.':'Preparando a tela do jogador 2…';
+   if(hint.textContent!==msg)hint.textContent=msg;
+   hint.classList.toggle('waiting',!ready)
+ }
+ if(screen==='lobby'){
+   const start=$('[data-go="begin"]');if(start)start.disabled=!ready;
+ }else if(ready){
+   const id=round;
+   transmit('G'+id);
+   if(paired&&round===id)begin(0,0,0)
+ }
+}
+function prepare(id,level){
+ clearMatch();round=id;difficulty=level;
+ setScreen('prepare',panel('JOGO EM DUPLA  •  '+levels[level],'Preparando a fase 1',
+   '<div class="connecting"></div><p id="pairStatus" class="pairStatus">Sincronizando os dois celulares…</p>'+
+   btn('home','Voltar ao menu','leaveMatch'),'compact',false));
+ // Wait for a new layout on this device before acknowledging the new round.
+ requestAnimationFrame(()=>{if(round===id&&screen==='prepare')size()});
+}
+function startDuo(){
+ if(!paired||mode!=='host'||!loaded)return;
+ const id=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0');
+ prepare(id,difficulty);
+ transmit('N'+id+':'+difficulty);
+}
 function resetSession(){
+ const id=round;
+ clearMatch();round=id;
  if(paired)Rooms.started();
- paused=false;active=true;prev=null;view=null;remoteMask=0;step=0;sync=0;clock=0;frames=0;
- clearInput();pendingEvents=[];Art.reset();setScreen('play','');SE.pause(hidden);
+ size(false);active=true;
+ setScreen('play','');SE.pause(hidden);
 }
 function begin(choice,stage,base,baseTotal=0){
- resetSession();game=new MareGame.Game(mode==='host',choice,stage,base,difficulty);
- game.total=game.baseTotal=baseTotal;
- if(mode==='host'){transmit('D'+difficulty);transmit('B')}
+ resetSession();
+ game=mode==='host'?new MareGame.Game(true,0,0,0,difficulty):new MareGame.Game(false,choice,stage,base,difficulty);
+ game.total=game.baseTotal=mode==='host'?0:baseTotal;
  publish(true);Art.draw(view,0,0)
 }
 function pauseMenu(){
+ const restart=mode==='guest'?'':btn('restart','Reiniciar do zero');
  setScreen('pause',panel((mode==='solo'?'MODO SOLO':'JOGO EM DUPLA')+'  •  '+levels[difficulty],'Jogo pausado',
- btn('resume','Continuar','sun')+btn('help','Como jogar')+link('exit','Sair da partida'),'compact',false));
+ btn('resume','Continuar','sun')+restart+btn('home','Voltar ao menu','leaveMatch')+link('help','Como jogar','gamepad'),'compact pausePanel',false));
 }
 function setPause(on,fromPeer=false){
  if(!active||screen==='over'||on===paused)return;
  if(mode==='guest'&&!fromPeer){transmit(on?'P':'R');if(!on)return}
- if((hidden||innerHeight>=innerWidth)&&!on){transmit('P');return}
+ if((hidden||portrait)&&!on){transmit('P');return}
  if(!on&&mode==='guest')latest=performance.now();
  paused=on;clearInput();remoteMask=0;if(game&&game.two)game.press(1,0);
  if(mode==='host')transmit(on?'P':'R');
  SE.pause(on||hidden);clock=0;
- if(on)pauseMenu();else setScreen('play','');
+ if(on)pauseMenu();else{setScreen('play','');adjust()}
 }
 function finish(){
  if(screen==='over')return;
@@ -345,7 +434,7 @@ function finish(){
  setScreen('over',panel(win?'TRÊS FASES CONCLUÍDAS':'FASE 0'+(view[1]+1)+'  •  '+MareGame.levels[view[1]],
    win?(mode==='solo'?'A cidade é sua!':'A cidade é de vocês!'):'Fim de jogo',
    '<p><strong>'+view[6]+' PONTOS</strong> &nbsp; • &nbsp; '+view[7]+' NOCAUTES<br>Recorde no nível '+levels[difficulty]+' &nbsp; '+best+'</p>'+
-   (mode==='guest'?'<p>Aguarde a decisão do primeiro jogador.</p>':win?btn('again','Jogar de novo','sun'):btn('retry','Repetir fase','sun'))+
+   (mode==='guest'?'<p>Aguarde a decisão do primeiro jogador.</p>':(win||mode==='host')?btn('again','Jogar de novo','sun'):btn('retry','Repetir fase','sun'))+
    link('home','Voltar ao menu'),'compact',false))
 }
 function publish(force){
@@ -372,22 +461,40 @@ function valid(s,ev){
 }
 function receive(s){
  if(!paired||typeof s!=='string')return;
+ if(mode==='host'&&screen==='lobby'&&/^Y(yes|load|away|rotate)$/.test(s)){
+   remoteReady=s.slice(1);clearTimeout(readyTimeout);syncReady();return
+ }
+ if(mode==='host'&&screen==='prepare'&&s.startsWith('A'+round+':')){
+   remoteReady=s.slice(10);syncReady();return
+ }
+ if(mode==='guest'){
+   if(/^D[012]$/.test(s)&&screen==='lobby'){choose(+s[1]);return}
+   const next=s.match(/^N([a-f0-9]{8}):([012])$/);
+   if(next&&next[1]!==round&&(screen==='lobby'||active)){prepare(next[1],+next[2]);return}
+   if(screen==='prepare'&&s==='G'+round){
+     resetSession();latest=performance.now();
+     if(readyState()!=='yes')setPause(true);
+     return
+   }
+   if(s==='B'&&screen==='lobby'){error('Atualize o jogo nos dois aparelhos e crie uma nova sala.');return}
+ }
+ // Discard input, pause commands and snapshots from any previous round.
+ if(!round||!active||!s.startsWith('@'+round+':'))return;
+ s=s.slice(10);
  if(s==='P'||s==='R'){setPause(s==='P',true);return}
  if(mode==='host'){
-   if(s[0]==='I'&&active&&game&&!paused&&screen==='play'){
+   if(s[0]==='I'&&game&&!paused&&screen==='play'){
      let m=Number(s.slice(1));if(!Number.isInteger(m)||m<0||m>255)return;
      remoteMask=m;lastInput=performance.now();game.press(1,m)
    }
    return
  }
- if(mode!=='guest')return;
- if(/^D[012]$/.test(s)&&screen==='lobby'){choose(+s[1]);return}
- if(s==='B'){resetSession();latest=performance.now();if(hidden||innerHeight>=innerWidth)setPause(true);return}
- if(s[0]!=='S'||!active)return;
+ if(mode!=='guest'||s[0]!=='S')return;
  let state,ev;
  try{[state,ev]=JSON.parse(s.slice(1));if(!valid(state,ev))throw Error()}catch(e){error('Dados incompatíveis. Recarregue a página nos dois celulares.');return}
  prev=view&&view[1]===state[1]?view:null;view=state;latest=performance.now();
  track(view[1]+1);Art.effect(ev);
+ if(!prev)Art.draw(view,1,0);
  if(view[3]==='won'||view[3]==='lost'){Art.draw(view,1,0);finish()}
 }
 function smooth(now){
@@ -404,6 +511,7 @@ function lifecycle(on){
  hidden=on;clearInput();clock=0;
  if(on&&active&&!paused&&screen==='play')setPause(true);
  SE.pause(hidden||paused);
+ if(on)syncReady();else adjust();
 }
 function roomEvent(type,arg){
  if(type==='error'){
@@ -414,7 +522,7 @@ function roomEvent(type,arg){
  if(active||!mode)return;
  if(type==='connected'){code=arg;lobby();return}
  if(type==='retrying'||type==='listening'){
-   code=arg;paired=false;
+   code=arg;paired=false;clearMatch();
    if(mode==='host')openRoom(type==='retrying');
    else waitForHost();
  }
@@ -458,7 +566,7 @@ document.addEventListener('pointerdown',e=>{
  const b=e.target.closest('.action'),rect=joy.getBoundingClientRect();
  if(b){
    e.preventDefault();b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,Number(b.dataset.bit));updateInput()
- }else if(joyId===null&&e.clientX<innerWidth*.42&&e.clientY>innerHeight*.42){
+ }else if(joyId===null&&e.clientX<playBounds.x+playBounds.width*.42&&e.clientY>playBounds.y+playBounds.height*.42){
    e.preventDefault();joyId=e.pointerId;joy.setPointerCapture(e.pointerId);
    origin={x:rect.left+rect.width*.5,y:rect.top+rect.height*.5};
    if(Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>39*scale)origin={x:e.clientX,y:e.clientY};
@@ -510,12 +618,13 @@ function run(now){
  frames++;
 }
 setMuted(!!restore('mute'));
-Art.ready.then(()=>{loaded=true}).catch(()=>{leave();setScreen('missing',panel('MARÉ DE AÇO','Falha ao carregar','<p>Confira a internet e recarregue a página.</p><button class="cta sun" data-go="reload">Recarregar</button>','compact',false))});
+Art.ready.then(()=>{loaded=true;adjust()}).catch(()=>{leave();setScreen('missing',panel('MARÉ DE AÇO','Falha ao carregar','<p>Confira a internet e recarregue a página.</p><button class="cta sun" data-go="reload">Recarregar</button>','compact',false))});
 function checkInvite(){
  const pin=location.hash.match(/^#sala=(\d{6})$/);
- if(!pin||active)return;
+ if(!pin)return;
  history.replaceState(null,'',location.pathname+location.search);
  if(mode&&code===pin[1])return;
+ if(active&&mode!=='solo')return;
  leave();invitation(pin[1]);
 }
 // A reloaded tab may still own an invitation. Inspect it before home() clears it.
