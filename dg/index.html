@@ -9,7 +9,7 @@
 <meta name="description" content="Jogue com Lia e Caio em três fases. Jogue sozinho ou em dupla pelo navegador. Crie uma sala e compartilhe o código.">
 <link rel="icon" href="icon.png" type="image/png">
 <link rel="preload" as="image" href="capa.png">
-<link rel="stylesheet" href="ui.css?v=rooms3">
+<link rel="stylesheet" href="ui.css?v=rank4">
 </head>
 <body>
 <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -34,6 +34,9 @@
  <div id="arena" hidden>
   <canvas width="480" height="270" id="scene"></canvas>
   <canvas width="1440" height="810" id="hud"></canvas>
+  <div id="readout">
+   <div id="pointsBox"><span id="points"></span><span id="stageName"></span></div>
+  </div>
   <button id="pauseKey" class="square" aria-label="Pausar" data-go="pause"><svg><use href="#pause"/></svg></button>
   <div id="pad">
    <div id="joy"><i></i><i></i><i></i><i></i><b></b></div>
@@ -63,6 +66,6 @@
  </div>
 </section>
 <div id="notice" role="status" hidden></div>
-<script src="sound.js"></script><script src="engine.js"></script><script src="draw.js?v=rooms3"></script>
-<script src="room-vendor.js"></script><script src="rooms.js?v=rooms3"></script><script src="app.js?v=rooms3"></script>
+<script src="sound.js"></script><script src="engine.js?v=rank4"></script><script src="draw.js?v=rank4"></script>
+<script src="room-vendor.js"></script><script src="rooms.js?v=rank4"></script><script src="app.js?v=rank4"></script>
 </body></html>

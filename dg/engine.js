@@ -10,6 +10,13 @@ const tables=[
   [['e3','e1','e2'],['e2','e3','e2','e1'],['boss','e1','e2']]
 ];
 const levels=['CALÇADÃO','LINHA AZUL','PORTO ZERO'];
+// Higher settings increase pressure, never enemy HP. Keep attack warnings
+// and hit recovery for the heroes identical at all three settings.
+const tuning=[
+ {pace:1,   damage:1,    rest:1,   extraAttackers:0},
+ {pace:1.12,damage:1.12, rest:.80, extraAttackers:0},
+ {pace:1.24,damage:1.30, rest:.56, extraAttackers:1}
+];
 const stats={p1:[120,1.99],p2:[134,1.84],e1:[40,.83],e2:[44,1.19],e3:[96,.78],boss:[340,1.12]};
 const moves={ // preparation, total, reach, damage, recoil, frames
  jab:[4,15,39,10,4,6,7], cross:[5,17,43,13,6,8,9], fin:[7,26,49,23,26,10,11],
@@ -24,7 +31,10 @@ function unit(kind,x,y,id,slot){
     revive:0,hit:0,flash:0,tell:0,buttons:0,buffer:0,bufTime:0,applied:false,entered:slot>=0,turn:0};
 }
 class Game{
- constructor(two=false,choice=0,stage=0,base=0){
+ constructor(two=false,choice=0,stage=0,base=0,difficulty=0){
+   this.difficulty=difficulty===1||difficulty===2?difficulty:0;
+   this.rules=tuning[this.difficulty];
+   this.attackLimit=(two?3:2)+this.rules.extraAttackers;
    this.two=two;this.choice=choice;this.score=this.base=base;this.total=0;this.baseTotal=0;this.id=0;this.events=[];this.shake=0;
    this.begin(stage);
  }
@@ -48,7 +58,7 @@ class Game{
      const fromLeft=i===1||(i===3&&this.stage>0);
      let x=this.cam+(fromLeft?-16-(i-1)*21:488+i*25);
      const e=unit(kind,x,[190,212,172,193,204][i],++this.id,-1);
-     e.dir=fromLeft?1:-1; e.delay=27+i*12;e.speed+=.055*this.stage;
+     e.dir=fromLeft?1:-1;e.delay=27+i*12;e.speed=(e.speed+.055*this.stage)*this.rules.pace;
      e.max=e.hp=Math.round(e.max*(this.two?(kind==='boss'?1.54:1.16):1)*(1+this.stage*.055));return e;
    });
    // Later fights have a second group, brought in from the edges as the street clears.
@@ -64,6 +74,7 @@ class Game{
    const sign=b.x===a.x?a.dir:Math.sign(b.x-a.x);
    const solid=b.kind==='boss'||b.kind==='e3';
    let dmg=m[3]; if(a.kind==='p2')dmg=Math.ceil(dmg*1.09);
+   if(hero)dmg=Math.round(dmg*this.rules.damage);
    b.hp=Math.max(0,b.hp-dmg);b.flash=6;
    // Armored rushes can be stopped with a special or a well-timed flying kick.
    let armor=solid&&b.hp>0&&!special&&a.move!=='fly'&&(
@@ -114,7 +125,10 @@ class Game{
      }
      if(!air&&!rush)p.applied=true;
    }
-   if(p.age>=m[1]){p.move='';p.tell=0;if(p.slot<0)p.delay=p.kind==='boss'?11:28+(p.id%3)*9}
+   if(p.age>=m[1]){
+     p.move='';p.tell=0;
+     if(p.slot<0)p.delay=Math.round((p.kind==='boss'?11:28+(p.id%3)*9)*this.rules.rest);
+   }
  }
  physics(p){
    if(p.h||p.v){p.h+=p.v;p.v-=.256;if(p.h<=0){p.h=p.v=0;if(p.move==='fly')p.move=''}}
@@ -173,10 +187,10 @@ class Game{
    const reach=boss?39:e.kind==='e2'?41:big?36:31;
    let ready=near(dx,0,reach)&&near(dy,0,12);
    let doing=this.enemies.filter(n=>n.hp&&n.move&&n!==e).length;
-   if((boss||big)&&!e.delay&&e.entered&&Math.abs(dx)>=68&&Math.abs(dx)<115&&Math.abs(dy)<15&&doing<(this.two?3:2)){
+   if((boss||big)&&!e.delay&&e.entered&&Math.abs(dx)>=68&&Math.abs(dx)<115&&Math.abs(dy)<15&&doing<this.attackLimit){
      this.act(e,'rush');this.attack(e,this.heroes);return;
    }
-   if(ready&&!e.delay&&doing<(this.two?3:2)){
+   if(ready&&!e.delay&&doing<this.attackLimit){
      let name=boss?(e.turn%2===1?'crush':'hook'):big?'heavy':e.kind==='e2'?'heel':'poke';
      this.act(e,name);this.attack(e,this.heroes);return;
    }
@@ -223,10 +237,12 @@ class Game{
      }
    }
    this.items=this.items.filter(i=>i.t>0);
-   if(this.phase==='fight'&&this.backup.length&&this.enemies.filter(p=>p.hp).length<=(this.two?2:1)){
+   // Hard co-op brings the next reinforcement in one knockout sooner.
+   const reinforceAt=this.two?this.attackLimit-1:1;
+   if(this.phase==='fight'&&this.backup.length&&this.enemies.filter(p=>p.hp).length<=reinforceAt){
      let kind=this.backup.shift(),side=(this.id%2?1:-1);
      let e=unit(kind,this.cam+(side>0?-16:496),side>0?177:209,++this.id,-1);
-     e.dir=side;e.max=e.hp=Math.round(e.max*(this.two?1.16:1));e.delay=32;
+     e.dir=side;e.max=e.hp=Math.round(e.max*(this.two?1.16:1));e.delay=32;e.speed*=this.rules.pace;
      this.enemies.push(e);
    }
    if(this.phase==='fight'&&!this.enemies.length){

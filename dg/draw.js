@@ -3,7 +3,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const c=$('#scene').getContext('2d',{alpha:false}),u=$('#hud').getContext('2d');
-c.imageSmoothingEnabled=false;u.scale(3,3);u.imageSmoothingEnabled=false;
+c.imageSmoothingEnabled=false;
 const assets={},kinds=['p1','p2','e1','e2','e3','boss'],stages=['far1','far2','far3','near1','near2','near3'];
 const ready=Promise.all(kinds.concat(stages).map(key=>new Promise((ok,no)=>{
  const im=assets[key]=new Image();im.onload=ok;im.onerror=()=>no(new Error(key));
@@ -29,19 +29,46 @@ function meter(x,y,w,h,n,col){
 function portrait(ctx,kind,frame,x,y,w,h){
  let im=assets[kind];if(im&&im.naturalWidth)ctx.drawImage(im,112*frame+19,19,74,73,x,y,w,h);
 }
-function heroPanel(p,x,n,me){
- const co=color(p[1]);
- poly(u,'#090d2fed',x,6,x+135,6,x+129,34,x,34);
- poly(u,co,x,6,x+25,6,x+22,34,x,34);
- u.save();u.beginPath();u.rect(x+1,7,22,26);u.clip();
- const im=assets[p[1]];
- rect(u,x+1,7,23,26,'#171d41');u.drawImage(im,42,27,25,25,x,6,29,29);u.restore();
- text((n+1)+'P  '+name(p[1]),x+28,16.3,10,co,'left');
- if(me)text('VOCÊ',x+125,15.7,6,'#e8efff','right','Ox');
- meter(x+28,18.5,97,6,p[7]/p[8],p[7]/p[8]<.25?red:co);
- for(let i=1;i<5;i++)rect(u,x+28+i*19.4,18.5,.7,6,dark+'85');
- meter(x+28,26.3,96,3,p[9]/100,p[9]===100?gold:'#bc93ff');
- if(p[10]>=3)text(p[10]+'  HITS',x+6,48,13,gold,'left','Barlow',2.6)
+// Keep player stats in CSS pixels, independent of the canvas backing store.
+// Only write when a displayed value changes, including on the second phone.
+const readout=$('#readout'),scoreEl=$('#points'),stageEl=$('#stageName');
+function put(el,value){if(el.textContent!==value)el.textContent=value}
+function fill(el,fraction){
+ const width=Math.max(0,Math.min(100,100*fraction)).toFixed(2)+'%';
+ if(el.dataset.fill!==width){el.dataset.fill=width;el.style.width=width}
+}
+function makePlayer(n){
+ const box=document.createElement('div');
+ box.className='stats';
+ box.innerHTML='<div class="strip"><div class="mug"></div><div class="info">'+
+   '<div class="identity"><span></span><b>Você</b></div>'+
+   '<div class="line life"><span><svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M1 3h2V1h4v2h2V1h4v2h2v6h-2v2h-2v2H9v2H7v-2H5v-2H3V9H1z"/></svg>Vida</span><div><i></i></div><b></b></div>'+
+   '<div class="line charge"><span><svg aria-hidden="true"><use href="#bolt"/></svg>Especial</span><div><i></i></div><b></b></div>'+
+   '</div></div><span class="streak"></span>';
+ readout.insertBefore(box,n===0?$('#pointsBox'):null);
+ const [label,self,hFill,hValue,cFill,cValue,hits]=box.querySelectorAll('.identity span,.identity b,.line i,.line b,.streak');
+ return (p,mine)=>{
+   if(box.hidden===Boolean(p))box.hidden=!p;
+   if(!p)return;
+   const [,kind,,,,,,hp,max,meter,chain]=p;
+   if(box.dataset.kind!==kind){
+     box.dataset.kind=kind;
+     put(label,(n+1)+'P  '+name(kind));
+   }
+   if(self.hidden===mine)self.hidden=!mine;
+   box.classList.toggle('danger',hp/max<.25);
+   box.classList.toggle('charged',meter>=100);
+   put(hValue,hp+'/'+max);fill(hFill,hp/max);
+   put(cValue,meter+'%');fill(cFill,meter/100);
+   put(hits,chain>=3?chain+' HITS':'');
+ }
+}
+const players=[makePlayer(0),makePlayer(1)];
+function scoreboard(heroes,me,score,level,wave){
+ players[0](heroes[0],heroes.length>1&&me===0);
+ players[1](heroes[1],me===1);
+ put(scoreEl,String(score).padStart(6,'0'));
+ put(stageEl,level+'  ·  '+Math.min(3,wave+1)+'/3');
 }
 let effects=[];
 function effect(ev){
@@ -179,6 +206,10 @@ function draw(s,me,delta){
  const [tick,stage,wave,phase,timer,cam,score,total,shake,heroes,enemies,items]=s;
  const n=stage+1,level=MareGame.levels[stage];
  const x=Math.round(cam),t=tick,extra=(c.canvas.width-480)/2;
+ // Android can reset the context when changing orientation or entering fullscreen.
+ // Re-establish the logical 480 × 270 grid for all floating text and markers.
+ u.setTransform(u.canvas.width/480,0,0,u.canvas.height/270,0,0);
+ u.imageSmoothingEnabled=false;
  u.clearRect(0,0,480,270);
  c.imageSmoothingEnabled=false; // Resizing the canvas resets this flag.
  c.save();
@@ -222,15 +253,11 @@ function draw(s,me,delta){
  for(let p of units)drawFighter(p,x,t);
  fx(delta,x);c.restore();
  let grad=c.createLinearGradient(0,0,0,48);grad.addColorStop(0,'#07072280');grad.addColorStop(1,'#08082400');rect(c,0,0,c.canvas.width,48,grad);
- heroPanel(heroes[0],8,0,heroes.length>1&&me===0);
- if(heroes.length>1)heroPanel(heroes[1],302,1,me===1);
- let sx=heroes.length>1?222:242;
- text(String(score).padStart(6,'0'),sx,17,12,'#fff','center','Ox',2.8);
- text(level+'   •   '+(Math.min(3,wave+1))+'/3',sx,28,9,gold,'center','Barlow',2.4);
+ scoreboard(heroes,me,score,level,wave);
  let boss=enemies.find(p=>p[1]==='boss');
  if(boss&&boss[7]){
-   rect(u,159,36,162,10,dark);text('TITÃ',176,43.6,8,'#ffafad');
-   meter(192,38.5,125,5,boss[7]/boss[8],red);
+   rect(u,159,55,162,12,dark);text('TITÃ',176,64.6,10,'#ffafad');
+   meter(192,58,125,6,boss[7]/boss[8],red);
  }
  if(phase==='intro')banner(level,'FASE  0'+(stage+1)+'   /   03',gold);
  if(phase==='clear')banner(stage===2?'PORTO LIBERTADO!':'FASE CONCLUÍDA','+ 1.000  PONTOS','#60ffeb');
@@ -245,7 +272,7 @@ function draw(s,me,delta){
  const mine=heroes[me]||heroes[0];
  $('.power').classList.toggle('full',mine[9]===100);
  if(phase==='fight'&&mine[9]===100&&mine[7]&&stage===0&&tick%130<82)
-   text('ESPECIAL PRONTO',240,52,10,gold,'center','Barlow',2.6)
+   text('ESPECIAL PRONTO',240,64,12,gold,'center','Barlow',2.6)
 }
 g.MareDraw={ready,draw,effect,reset:()=>{effects=[]},portrait};
 })(window);

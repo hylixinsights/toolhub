@@ -3,6 +3,8 @@
 'use strict';
 const $=q=>document.querySelector(q), menu=$('#menu'),sound=$('#soundKey'),arena=$('#arena'),pad=$('#pad');
 const Rooms=window.MareRooms,Art=window.MareDraw,SE=window.SFX;
+const levels=['Fácil','Normal','Difícil'];
+let difficulty=0;
 let mode='',screen='',paired=false,code='',typed='',game=null,view=null,prev=null;
 let loaded=false,muted=false,paused=false,hidden=false,active=false;
 let scale=1,clock=0,step=0,sync=0,frames=0,input=0,keys=0,latest=0,lastInput=0,music=-2;
@@ -105,9 +107,24 @@ function home(){
  setScreen('home','<img class="homeLogo" src="logo.svg" alt="Maré de Aço"><div class="homeActions">'+actions+'</div>');
 }
 
+function chooser(){
+ const buttons=levels.map((name,i)=>
+   '<button data-go="level'+i+'" aria-pressed="'+(i===difficulty)+'"><span>'+
+   '<i aria-hidden="true">'+'<b></b>'.repeat(i+1)+'</i>'+name+'</span></button>'
+ ).join('');
+ return '<div class="levelChoice" role="group" aria-label="Dificuldade"><strong>Dificuldade</strong>'+buttons+'</div>'
+}
+function choose(i){
+ difficulty=i;
+ menu.querySelectorAll('.levelChoice button').forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
+ const chosen=$('#chosenLevel');
+ if(chosen)chosen.textContent=levels[i];
+ if(mode==='host'&&screen==='lobby')transmit('D'+i);
+}
 function solo(){
+ difficulty=0;
  let cards='<div class="fighters"><button data-go="lia"><canvas class="pix" width="74" height="73"></canvas>Lia<small>Mais velocidade</small></button><button data-go="caio"><canvas class="pix" width="74" height="73"></canvas>Caio<small>Mais força</small></button></div>';
- setScreen('solo',panel('MODO SOLO','Escolha seu lutador',cards));
+ setScreen('solo',panel('MODO SOLO','Escolha seu lutador',chooser()+cards,'selectFighter'));
  const ports=menu.querySelectorAll('canvas');
  Art.ready.then(()=>ports.forEach((el,i)=>{
    const c=el.getContext('2d');if(i){c.translate(74,0);c.scale(-1,1)}
@@ -181,7 +198,7 @@ async function share(){
  if(b){b.textContent='Link copiado!';setTimeout(()=>b.textContent='Copiar link',2000)}
 }
 function connect(role,n=''){
- leave();mode=role;code=n;
+ leave();mode=role;code=n;difficulty=0;
  if(role==='host')waiting('host','Criando sala','Conectando os dois navegadores…');
  else waiting('join','Entrando na sala','Código &nbsp; <strong>'+code+'</strong>');
  Rooms.connect(role,n,roomEvent);
@@ -191,7 +208,9 @@ function lobby(){
  setScreen('lobby',panel('SALA  '+code,'Dupla pronta',
    '<div class="team"><div>1P &nbsp; LIA</div><span>+</span><div>2P &nbsp; CAIO</div></div>'+
    '<p>Você joga com <strong>'+(mode==='host'?'Lia':'Caio')+'</strong>.</p>'+
-   (mode==='host'?btn('begin','Iniciar partida','sun'):'<p>Aguarde o primeiro jogador iniciar a partida.</p>')));
+   (mode==='host'?chooser()+btn('begin','Iniciar partida','sun'):
+   '<p class="guestLevel">Dificuldade <strong id="chosenLevel" aria-live="polite">'+levels[difficulty]+'</strong></p>'+
+   '<p>Aguarde o primeiro jogador iniciar a partida.</p>'),'lobby'));
  if(mode==='host'&&!loaded){
    let button=$('[data-go="begin"]');button.disabled=true;
    Art.ready.then(()=>button.disabled=false)
@@ -216,6 +235,7 @@ function backAction(){
 }
 function command(go){
  SE.unlock();if(go!=='audio')SE.play('tap');
+ if(/^level[012]$/.test(go)&&(screen==='solo'||(screen==='lobby'&&mode==='host'))){choose(+go[5]);return}
  if(go.startsWith('digit')){editDigit(go.slice(-1));return}
  if(['duo','solo','host','lia','caio','list','join','begin','retry','again','resume'].includes(go))enterFull();
  switch(go){
@@ -255,13 +275,13 @@ function resetSession(){
  clearInput();pendingEvents=[];Art.reset();setScreen('play','');SE.pause(hidden);
 }
 function begin(choice,stage,base,baseTotal=0){
- resetSession();game=new MareGame.Game(mode==='host',choice,stage,base);
+ resetSession();game=new MareGame.Game(mode==='host',choice,stage,base,difficulty);
  game.total=game.baseTotal=baseTotal;
- if(mode==='host')transmit('B');
+ if(mode==='host'){transmit('D'+difficulty);transmit('B')}
  publish(true);Art.draw(view,0,0)
 }
 function pauseMenu(){
- setScreen('pause',panel(mode==='solo'?'MODO SOLO':'JOGO EM DUPLA','Jogo pausado',
+ setScreen('pause',panel((mode==='solo'?'MODO SOLO':'JOGO EM DUPLA')+'  •  '+levels[difficulty],'Jogo pausado',
  btn('resume','Continuar','sun')+btn('help','Como jogar')+link('exit','Sair da partida'),'compact',false));
 }
 function setPause(on,fromPeer=false){
@@ -277,10 +297,12 @@ function setPause(on,fromPeer=false){
 function finish(){
  if(screen==='over')return;
  let win=view[3]==='won';clearInput();track(-1);if(!win)SE.play('lose');
- let key=mode==='solo'?'solo':'duo';best=Math.max(view[6],restore(key));save(key,best);
+ // The original solo/duo records belong to Easy.
+ let key=(mode==='solo'?'solo':'duo')+(difficulty?'_'+difficulty:'');
+ best=Math.max(view[6],restore(key));save(key,best);
  setScreen('over',panel(win?'TRÊS FASES CONCLUÍDAS':'FASE 0'+(view[1]+1)+'  •  '+MareGame.levels[view[1]],
    win?(mode==='solo'?'A cidade é sua!':'A cidade é de vocês!'):'Fim de jogo',
-   '<p><strong>'+view[6]+' PONTOS</strong> &nbsp; • &nbsp; '+view[7]+' NOCAUTES<br>Recorde neste celular &nbsp; '+best+'</p>'+
+   '<p><strong>'+view[6]+' PONTOS</strong> &nbsp; • &nbsp; '+view[7]+' NOCAUTES<br>Recorde no nível '+levels[difficulty]+' &nbsp; '+best+'</p>'+
    (mode==='guest'?'<p>Aguarde a decisão do primeiro jogador.</p>':win?btn('again','Jogar de novo','sun'):btn('retry','Repetir fase','sun'))+
    link('home','Voltar ao menu'),'compact',false))
 }
@@ -317,6 +339,7 @@ function receive(s){
    return
  }
  if(mode!=='guest')return;
+ if(/^D[012]$/.test(s)&&screen==='lobby'){choose(+s[1]);return}
  if(s==='B'){resetSession();latest=performance.now();if(hidden||innerHeight>=innerWidth)setPause(true);return}
  if(s[0]!=='S'||!active)return;
  let state,ev;

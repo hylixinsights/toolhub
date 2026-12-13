@@ -151,3 +151,66 @@ strong{color:var(--b);font-weight:800}
 .team{display:flex;gap:8px;align-items:center;margin:6px 0 12px}
 .team div{border:1px solid var(--a);background:#1c2348;font:800 14px Barlow;padding:6px 11px;transform:skewX(-6deg);color:var(--a)}
 .team div:last-child{color:var(--b);border-color:var(--b)}
+
+/* The level is chosen on the same screen as the fighter or the start button. */
+.selectFighter,.lobby{width:294px}
+.levelChoice{display:flex;align-items:center;gap:5px;width:100%;margin:4px 0 10px}
+.levelChoice strong{font:800 11px/1 Barlow,sans-serif;text-transform:uppercase;letter-spacing:.5px;color:#f6f8ff;margin-right:3px}
+.levelChoice button{--ink:#62fbe0;flex:1;height:30px;color:#eef5ff;background:#181c40;border:1px solid #848bb6;box-shadow:0 2px #070921;transform:skewX(-7deg);font-size:12px}
+.levelChoice button:nth-of-type(2){--ink:#ffd15d}
+.levelChoice button:nth-of-type(3){--ink:#ff817a}
+.levelChoice span,.levelChoice i{display:flex;align-items:center;gap:5px;transform:skewX(7deg)}
+.levelChoice i{gap:1px;color:var(--ink);transform:skewX(-16deg)}
+.levelChoice b{height:10px;width:3px;background:currentColor}
+.levelChoice button[aria-pressed=true]{background:var(--ink);color:#0a1029;box-shadow:0 2px color-mix(in srgb,var(--ink),#080925 52%),0 4px #070921;border-color:#ffffff9e}
+.levelChoice [aria-pressed=true] i{color:inherit}
+.levelChoice button:active{transform:skewX(-7deg) translateY(1px)}
+.selectFighter .fighters{width:100%;gap:9px}
+.selectFighter .fighters button{flex:1;height:128px;padding-bottom:7px;font-size:19px;line-height:1.05;gap:2px;background:linear-gradient(160deg,#21617566,#080f29 83%),repeating-linear-gradient(123deg,#163850 0 5px,#132e46 5px 9px)}
+.selectFighter .fighters button+button{background:linear-gradient(160deg,#95332455,#190f29 83%),repeating-linear-gradient(123deg,#592d3c 0 5px,#532337 5px 9px)}
+.selectFighter .fighters canvas{width:87px;height:86px}
+.selectFighter .fighters small{font-size:8.5px}
+.lobby .team{margin:2px 0 7px}
+.lobby .levelChoice{margin:1px 0 12px}
+.guestLevel{padding:7px 14px;border:1px solid #797da7;background:#111538;font:800 13px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.5px}
+.guestLevel strong{margin-left:8px}
+
+/* A separate, responsive score strip stays readable when the canvas is reset. */
+#readout{
+ --room:min(24px,var(--extra));
+ position:absolute;top:7px;left:calc(8px - var(--room) + env(safe-area-inset-left,0px)/var(--scale));
+ right:calc(38px - min(54px,var(--extra)) + env(safe-area-inset-right,0px)/var(--scale));
+ display:grid;grid-template-columns:minmax(0,1fr) 104px minmax(0,1fr);gap:5px;
+ pointer-events:none;font:800 11px/1 Barlow,sans-serif;text-transform:uppercase;
+}
+.stats{--tone:#67ffe2;--health:var(--tone);--energy:#cfa0ff;min-width:0;position:relative;container-type:inline-size}
+.stats[data-kind="p2"]{--tone:#ffcf58}
+.stats.danger{--health:#ff6367}
+.stats.charged{--energy:#ffe262}
+.strip{
+ display:flex;align-items:center;gap:4px;padding:2px 8px 3px 2px;
+ height:45px;background:linear-gradient(110deg,#202748 0%,#070b25f7 70%);
+ border-left:2px solid var(--tone);border-bottom:1px solid #8fa6cf99;
+ clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%);
+}
+.mug{flex:0 0 31px;height:37px;background:#14596a url(fighters/p1.png) -62px -35px/2912px 124.8px no-repeat;image-rendering:pixelated;border-bottom:1px solid var(--tone)}
+.stats[data-kind="p2"] .mug{background-color:#89402d;background-image:url(fighters/p2.png)}
+.info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.identity,.line,.line span{display:flex;align-items:center}
+.identity{font-size:14px;line-height:14px;color:var(--tone);letter-spacing:.35px;justify-content:space-between;white-space:pre}
+.identity b{color:#fff;font-size:9px;letter-spacing:.55px}
+.line{--tint:var(--health);gap:3px;height:11.5px}
+.line.charge{--tint:var(--energy)}
+.line span{font-size:10.5px;min-width:49px;gap:2px}
+.line svg{height:9px;width:9px;color:var(--tint)}
+.line>div{flex:1;height:7.5px;background:#393b5c;box-shadow:0 0 0 1px #0005}
+.line i{display:block;background:var(--tint);height:100%;box-shadow:inset 0 1px #ffffff66}
+.line.charge>div{height:5.5px}
+.line b{font-weight:800;font-size:11.5px;min-width:40px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.danger .life b,.charged .charge b{color:var(--tint)}
+.stats:last-child .streak{text-align:right;margin-right:8px}
+.streak{display:block;margin:2px 0 0 5px;color:var(--b);font-size:14px;text-shadow:0 1px 2px #02051e,0 -1px 2px #02051e}
+#pointsBox{display:flex;flex-direction:column;align-items:center;justify-content:center;height:40px;gap:2px;background:linear-gradient(90deg,transparent,#060a22eb 13% 87%,transparent);white-space:pre;text-shadow:0 1px 1px #080824}
+#points{font:800 17px/1 Ox,sans-serif;font-variant-numeric:tabular-nums}
+#stageName{font-size:11.5px;color:#ffda76;letter-spacing:.25px}
+@container (max-width:168px){.mug{display:none}.strip{padding-left:5px}}
