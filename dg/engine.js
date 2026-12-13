@@ -1,0 +1,252 @@
+/* Maré de Aço. The first phone owns the world. Steps are 1/60 second.
+   Inputs may be short taps, so button edges are buffered independently. */
+(function(g){
+'use strict';
+const clamp=(n,l,h)=>Math.max(l,Math.min(h,n)), near=(x,y,d)=>Math.abs(x-y)<=d;
+const left=1,right=2,up=4,down=8,punch=16,kick=32,jump=64,power=128;
+const tables=[
+  [['e1','e1'],['e1','e2','e1'],['e3','e1']],
+  [['e2','e1','e2'],['e3','e2','e1'],['e3','e2','e3']],
+  [['e3','e1','e2'],['e2','e3','e2','e1'],['boss','e1','e2']]
+];
+const levels=['CALÇADÃO','LINHA AZUL','PORTO ZERO'];
+const stats={p1:[120,1.99],p2:[134,1.84],e1:[40,.83],e2:[44,1.19],e3:[96,.78],boss:[340,1.12]};
+const moves={ // preparation, total, reach, damage, recoil, frames
+ jab:[4,15,39,10,4,6,7], cross:[5,17,43,13,6,8,9], fin:[7,26,49,23,26,10,11],
+ kick:[9,27,49,18,15,10,11], fly:[2,23,50,24,22,12,13], special:[6,36,80,42,35,10,18],
+ poke:[25,53,38,8,8,6,7], heel:[20,50,49,8,13,10,11], heavy:[34,70,46,15,18,8,9],
+ rush:[28,68,36,13,20,8,9],crush:[42,81,68,23,28,10,18], hook:[24,58,46,13,12,8,9]
+};
+function unit(kind,x,y,id,slot){
+ const s=stats[kind];
+ return {id,kind,x,y,slot,hp:s[0],max:s[0],speed:s[1],dir:slot>=0?1:-1,h:0,v:0,walk:0,frame:0,
+    move:'',age:0,inv:0,stun:0,recoil:0,delay:0,combo:0,chain:0,window:0,meter:slot>=0?50:0,down:0,
+    revive:0,hit:0,flash:0,tell:0,buttons:0,buffer:0,bufTime:0,applied:false,entered:slot>=0,turn:0};
+}
+class Game{
+ constructor(two=false,choice=0,stage=0,base=0){
+   this.two=two;this.choice=choice;this.score=this.base=base;this.total=0;this.baseTotal=0;this.id=0;this.events=[];this.shake=0;
+   this.begin(stage);
+ }
+ begin(stage){
+   this.base=this.score;this.baseTotal=this.total;this.stage=stage;this.wave=0;this.cam=0;this.enemies=[];this.items=[];this.backup=[];
+   this.heroes=[unit(this.choice?'p2':'p1',146,197,1,0)];
+   if(this.two)this.heroes.push(unit('p2',95,179,2,1));
+   this.tick=0;this.phase='intro';this.timer=112;this.id=10;this.count=0;this.events=[];this.freeze=0;
+   this.fx('start',240,110,0);
+ }
+ press(i,m){
+   const p=this.heroes[i]; if(!p)return;
+   let edges=m&~p.buttons&240; p.buttons=m;
+   if(edges){p.buffer|=edges; p.bufTime=11}
+ }
+ fx(t,x,y,d){this.events.push([t,Math.round(x),Math.round(y),d||0]); if(this.events.length>30)this.events.shift()}
+ spawn(){
+   let roster=tables[this.stage][this.wave].slice();
+   if(this.two)roster.splice(1,0,this.stage===0?'e1':'e2');
+   this.enemies=roster.map((kind,i)=>{
+     const fromLeft=i===1||(i===3&&this.stage>0);
+     let x=this.cam+(fromLeft?-16-(i-1)*21:488+i*25);
+     const e=unit(kind,x,[190,212,172,193,204][i],++this.id,-1);
+     e.dir=fromLeft?1:-1; e.delay=27+i*12;e.speed+=.055*this.stage;
+     e.max=e.hp=Math.round(e.max*(this.two?(kind==='boss'?1.54:1.16):1)*(1+this.stage*.055));return e;
+   });
+   // Later fights have a second group, brought in from the edges as the street clears.
+   this.backup=(this.stage===0?[[],['e1'],['e2','e1']]:this.stage===1?[['e1'],['e2','e1'],['e2','e3']]:[['e2','e3'],['e1','e2','e3'],['e2','e3']])[this.wave].slice();
+   if(this.two&&this.stage>0)this.backup.push(this.wave===2?'e3':'e2');
+   this.phase='fight';this.timer=0;this.count=0;
+   this.fx('wave',this.cam+240,95,this.wave);
+ }
+ act(p,name){p.move=name;p.age=0;p.applied=false;p.walk=0;p.tell=0;p.turn++}
+ hit(a,b,m){
+   if(b.hp<=0||b.inv>0)return;
+   const hero=b.slot>=0, special=a.move==='special'||a.move==='crush';
+   const sign=b.x===a.x?a.dir:Math.sign(b.x-a.x);
+   const solid=b.kind==='boss'||b.kind==='e3';
+   let dmg=m[3]; if(a.kind==='p2')dmg=Math.ceil(dmg*1.09);
+   b.hp=Math.max(0,b.hp-dmg);b.flash=6;
+   // Armored rushes can be stopped with a special or a well-timed flying kick.
+   let armor=solid&&b.hp>0&&!special&&a.move!=='fly'&&(
+     (b.move==='crush'||b.move==='rush') ||
+     (b.move==='heavy'&&b.age>8&&a.move!=='kick') ||
+     (b.kind==='boss'&&b.move==='hook'&&b.age>4)
+   );
+   if(!armor){
+     b.recoil=sign*m[4]*.18*(b.kind==='boss'?.38:1);b.move='';b.tell=0;
+     b.stun=hero?16:(b.kind==='boss'?6:m[4]>=20?23:12);
+     b.delay=hero?0:(b.kind==='boss'?5:9);b.combo=0;
+   }
+   if(hero){b.inv=49;b.meter=clamp(b.meter+14,0,100);b.chain=0;b.window=0}
+   else{
+     if(a.move!=='special')a.meter=Math.min(100,a.meter+10);
+     a.chain++;a.window=85;this.score+=dmg*5+Math.min(9,a.chain)*5;
+   }
+   this.fx(hero?'hurt':special?'smash':m[4]>=15?'kick':'jab',b.x,b.y-31-b.h,sign);
+   this.shake=Math.max(this.shake,special?6:hero?3:m[4]>=15?3:1);this.freeze=Math.max(this.freeze,special?4:2);
+   if(!b.hp){
+     b.down=1;b.stun=0;b.move='';b.tell=0;b.frame=15;b.v=2.4;b.recoil=sign*2.8;
+     if(!hero){
+       this.score+=b.kind==='boss'?1500:b.kind==='e3'?350:200;
+       this.count++;this.total++;this.fx('ko',b.x,b.y-45,0);
+       if(this.count===2||(this.count===5&&this.two))
+         this.items.push({x:clamp(b.x,this.cam+60,this.cam+420),y:b.y,t:540});
+     }
+   }
+ }
+ attack(p,targets){
+   const m=moves[p.move];if(!m)return;
+   p.age++;
+   const area=p.move==='special'||p.move==='crush',air=p.move==='fly',rush=p.move==='rush';
+   if(rush&&p.age>=m[0]&&p.age<m[0]+14&&!p.applied)p.x+=p.dir*6.3;
+   p.frame=p.age<m[0]||p.age>m[1]-5?m[5]:m[6];
+   if(p.slot<0&&p.age<m[0])p.tell=m[0]-p.age;else p.tell=0;
+   if(p.age===m[0]) {
+     if(area)this.fx('special',p.x,p.y-19,p.slot===0&&p.kind==='p1'?1:p.slot<0?-1:2);
+     else if(p.slot>=0)this.fx('swing',p.x+p.dir*24,p.y-p.h-31,p.dir);
+   }
+   if(p.age>=m[0]&&!p.applied&&(!rush||p.age<m[0]+14)){
+     for(let t of targets){
+       const dx=(t.x-p.x)*p.dir;
+       if(t.hp<=0||t.inv>0||(!area&&dx< -9)||Math.abs(dx)>m[2]+(t.kind==='boss'?7:0))continue;
+       if(!near(t.y,p.y,area?35:air?21:16))continue;
+       if(t.h>(area?30:17)||p.h>(air?46:29))continue;
+       this.hit(p,t,m);p.applied=true;
+     }
+     if(!air&&!rush)p.applied=true;
+   }
+   if(p.age>=m[1]){p.move='';p.tell=0;if(p.slot<0)p.delay=p.kind==='boss'?11:28+(p.id%3)*9}
+ }
+ physics(p){
+   if(p.h||p.v){p.h+=p.v;p.v-=.256;if(p.h<=0){p.h=p.v=0;if(p.move==='fly')p.move=''}}
+   if(p.recoil){p.x+=p.recoil;p.recoil*=.82;if(Math.abs(p.recoil)<.07)p.recoil=0}
+   for(let key of ['delay','inv','flash','window','bufTime','stun'])if(p[key]>0)p[key]--;
+   if(!p.window)p.combo=p.chain=0;if(!p.bufTime)p.buffer=0;
+   if(!p.hp){p.down++;p.frame=p.down<18?15:16;p.tell=0;return false}
+   if(p.stun){p.frame=14;return false}
+   return true;
+ }
+ player(p){
+   if(!this.physics(p))return;
+   const b=p.buttons,action=b|p.buffer,dx=Number(!!(b&right))-Number(!!(b&left)),dy=Number(!!(b&down))-Number(!!(b&up));
+   if(!p.move){
+     if(dx)p.dir=dx;
+     if((p.buffer&jump)&&!p.h&&!p.v){p.v=4.6;p.buffer&=~jump;this.fx('jump',p.x,p.y,0)}
+     if((action&power)&&p.meter>=100&&!p.h&&!p.v){
+        this.act(p,'special');p.meter=0;p.inv=42;p.combo=0;p.buffer=0;
+     }else if(action&(punch|kick)){
+       let best=null,dist=90;
+       for(let e of this.enemies){
+         let d=Math.abs(e.x-p.x)+Math.abs(e.y-p.y)*1.6;
+         if(e.hp&&d<dist&&(!dx||(e.x-p.x)*dx>-5)){dist=d;best=e}
+       }
+       if(best){p.dir=Math.sign(best.x-p.x)||p.dir;if(near(best.y,p.y,23))p.y+=clamp(best.y-p.y,-7,7)}
+       if(p.h||p.v)this.act(p,'fly');
+       else if(action&kick){this.act(p,'kick');p.combo=0}
+       else{this.act(p,['jab','cross','fin'][p.combo]);p.combo=(p.combo+1)%3;p.window=54}
+       p.buffer&=~(punch|kick);
+     }
+   }
+   if(!p.move||p.h||p.v){
+     let v=p.speed*(dx&&dy?.79:1);
+     p.x+=dx*v;p.y=clamp(p.y+dy*v*.75,167,219);
+     if(dx||dy){p.walk+=v;p.frame=2+Math.floor(p.walk/9)%4}
+     else p.frame=(this.tick>>4)&1;
+     if(p.h||p.v)p.frame=12;
+   }else if(p.move!=='special'){
+     p.x+=dx*.49+(p.age<4?p.dir*1.1:0);
+     p.y=clamp(p.y+dy*.55,167,219);
+   }
+   if(p.move)this.attack(p,this.enemies);
+ }
+ enemy(e){
+   if(!this.physics(e))return;
+   if(e.move){this.attack(e,this.heroes);return}
+   let target=null,dist=9999;
+   for(let p of this.heroes)if(p.hp){
+     let d=Math.abs(p.x-e.x)+Math.abs(p.y-e.y)*1.4;
+     if(p.slot!==(e.id%2))d+=48;
+     if(d<dist){target=p;dist=d}
+   }
+   if(!target)return;
+   const dx=target.x-e.x,dy=target.y-e.y,boss=e.kind==='boss',big=e.kind==='e3';
+   e.dir=Math.sign(dx)||e.dir;
+   const reach=boss?39:e.kind==='e2'?41:big?36:31;
+   let ready=near(dx,0,reach)&&near(dy,0,12);
+   let doing=this.enemies.filter(n=>n.hp&&n.move&&n!==e).length;
+   if((boss||big)&&!e.delay&&e.entered&&Math.abs(dx)>=68&&Math.abs(dx)<115&&Math.abs(dy)<15&&doing<(this.two?3:2)){
+     this.act(e,'rush');this.attack(e,this.heroes);return;
+   }
+   if(ready&&!e.delay&&doing<(this.two?3:2)){
+     let name=boss?(e.turn%2===1?'crush':'hook'):big?'heavy':e.kind==='e2'?'heel':'poke';
+     this.act(e,name);this.attack(e,this.heroes);return;
+   }
+   let mx=0,my=0;
+   if(Math.abs(dx)>reach-6){mx=e.dir*e.speed}
+   else if(Math.abs(dx)<15)mx=-e.dir*e.speed*.45;
+   if(Math.abs(dy)>5)my=Math.sign(dy)*e.speed*.68;
+   for(let q of this.enemies)if(q!==e&&q.hp&&near(e.x,q.x,25)&&near(e.y,q.y,10)){
+     my+=(e.y===q.y?Math.sign(e.id-q.id):Math.sign(e.y-q.y))*.52;
+     mx+=Math.sign(e.x-q.x)*.28;
+   }
+   e.x+=mx;e.y=clamp(e.y+my,167,219);
+   if(Math.abs(mx)+Math.abs(my)>.35){e.walk+=e.speed;e.frame=2+Math.floor(e.walk/6)%4}
+   else e.frame=(this.tick>>4)&1;
+ }
+ step(){
+   if(this.phase==='lost'||this.phase==='won')return;
+   if(this.freeze){this.freeze--;return}
+   this.tick++;this.shake=Math.max(0,this.shake-.65);
+   if(this.phase==='intro'){if(--this.timer<=0)this.spawn();else{for(let p of this.heroes)p.frame=(this.tick>>4)&1;return}}
+   if(this.phase==='clear'){if(--this.timer<=0){if(this.stage===2)this.phase='won';else this.begin(this.stage+1)}return}
+   if(this.phase==='fall'){for(let p of this.heroes)this.physics(p);if(--this.timer<=0)this.phase='lost';return}
+   for(let p of this.heroes)this.player(p);
+   for(let e of this.enemies){
+     this.enemy(e);
+     if(!e.entered&&e.x>=this.cam+16&&e.x<=this.cam+464)e.entered=true;
+     if(e.entered)e.x=clamp(e.x,this.cam+14,this.cam+466);
+   }
+   this.enemies=this.enemies.filter(e=>e.down<47);
+   if(this.heroes.every(p=>!p.hp)){this.phase='fall';this.timer=56;return}
+   for(let p of this.heroes){
+     p.x=clamp(p.x,this.cam+24,this.cam+456);
+     if(!p.hp){
+       const q=this.heroes[1-p.slot];
+       if(q&&q.hp&&(this.phase==='go'||(near(q.x,p.x,36)&&near(q.y,p.y,20))))p.revive+=this.phase==='go'?4:1;
+       else p.revive=Math.max(0,p.revive-2);
+       if(p.revive>=60){p.hp=Math.ceil(p.max*.48);p.inv=110;p.down=p.revive=0;p.frame=17;this.fx('revive',p.x,p.y-22,0)}
+     }
+   }
+   for(let item of this.items){
+     item.t--;
+     for(let p of this.heroes)if(p.hp>0&&p.hp<p.max&&near(item.x,p.x,21)&&near(item.y,p.y,15)&&p.h<8){
+       p.hp=Math.min(p.max,p.hp+32);item.t=0;this.fx('pickup',p.x,p.y-36,0);break;
+     }
+   }
+   this.items=this.items.filter(i=>i.t>0);
+   if(this.phase==='fight'&&this.backup.length&&this.enemies.filter(p=>p.hp).length<=(this.two?2:1)){
+     let kind=this.backup.shift(),side=(this.id%2?1:-1);
+     let e=unit(kind,this.cam+(side>0?-16:496),side>0?177:209,++this.id,-1);
+     e.dir=side;e.max=e.hp=Math.round(e.max*(this.two?1.16:1));e.delay=32;
+     this.enemies.push(e);
+   }
+   if(this.phase==='fight'&&!this.enemies.length){
+     if(this.wave===2){this.phase='clear';this.timer=123;this.score+=1000;this.fx('win',this.cam+240,108,0)}
+     else{this.phase='go';this.wave++;this.timer=0}
+   }
+   if(this.phase==='go'){
+     this.timer++;
+     const front=Math.max(...this.heroes.filter(p=>p.hp).map(p=>p.x));
+     this.cam=Math.min(480*this.wave,Math.max(this.cam,front-235));
+     for(let p of this.heroes)p.x=Math.max(p.x,this.cam+24);
+     if(this.cam>=480*this.wave){this.items=[];this.spawn()}
+   }
+ }
+ /* Compact snapshots keep the second phone independent of refresh rate. */
+ snapshot(){
+   const f=p=>[p.id,p.kind,Math.round(p.x),Math.round(p.y),Math.round(p.h),p.dir,p.frame,p.hp,p.max,p.meter,p.chain,p.flash,p.inv,p.tell,p.revive,p.down,p.move==='crush'?1:p.move==='rush'?2:0];
+   return [this.tick,this.stage,this.wave,this.phase,this.timer,Math.round(this.cam),this.score,this.total,Math.ceil(this.shake),
+       this.heroes.map(f),this.enemies.map(f),this.items.map(i=>[Math.round(i.x),Math.round(i.y),i.t])];
+ }
+}
+g.MareGame={Game,levels};
+})(typeof window==='object'?window:globalThis);

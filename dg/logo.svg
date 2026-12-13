@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-10 -8 361 215">
+ <defs>
+  <linearGradient id="hot" x2="0" y2="1">
+   <stop stop-color="#fffacc"/><stop offset=".18" stop-color="#ffed87"/><stop offset=".58" stop-color="#ffbd35"/><stop offset=".59" stop-color="#ff9b23"/><stop offset="1" stop-color="#ff5c30"/>
+  </linearGradient>
+  <linearGradient id="ice" x2="0" y2="1">
+   <stop stop-color="#fff"/><stop offset=".4" stop-color="#aefff8"/><stop offset=".56" stop-color="#55ffe6"/><stop offset=".57" stop-color="#28e8db"/><stop offset="1" stop-color="#0f9bd4"/>
+  </linearGradient>
+  <g id="top" fill-rule="evenodd">
+   <path d="M3 89V22h26l14 29 14-29h25v67H61V55L45 83h-6L24 55v34ZM80 89l21-67h35l20 67h-25l-2-11h-22l-3 11ZM111 63h14l-7-27Z"/>
+   <path d="M157 89V22h58l13 13v24l-12 10 17 20h-30l-14-19h-8v19ZM181 53h20l3-3v-8l-3-3h-20ZM233 89V22h68l-5 17h-39v8h36l-4 15h-32v9h38l-4 18ZM248 17l20-15h32l-31 15Z"/>
+  </g>
+  <g id="bot" fill-rule="evenodd">
+   <path d="M48 170l23-73h38l22 73h-28l-3-12H78l-3 12ZM81 140h16l-8-28ZM127 110l14-13h50l12 12v16h-26v-6l-3-3h-17l-4 4v27l4 4h17l4-4v-7h25v18l-12 12h-52l-12-12ZM156 171h16l-2 5h9v8l-6 6h-30l3-9h14v-2h-8Z"/>
+   <path d="M209 110l13-13h52l14 13v47l-13 13h-53l-13-13ZM235 121v25l4 5h19l4-5v-25l-4-5h-19Z"/>
+  </g>
+  <g id="de" fill-rule="evenodd"><path d="M14 105h28l8 7v12l-8 8H14ZM25 113v11h11l3-3v-5l-3-3ZM14 135h32l-2 7H25v3h16l-1 6H25v4h15l-2 7H14Z"/></g>
+  <g id="all"><use xlink:href="#top"/><use xlink:href="#bot"/><use xlink:href="#de"/></g>
+ </defs>
+ <g transform="translate(35 11) rotate(-4 120 80) skewX(-12)" stroke-linejoin="round">
+  <path fill="#ff504c" d="M-26 38H0v9Zm8 21H9v7Zm-7 42h78l-6 6zm-2 57h37v5zm312-54 39-5-35 11zm5 46 26-5-27 13z"/>
+  <use xlink:href="#all" transform="translate(-2 8)" stroke="#090a28" stroke-width="10" fill="#0d102e"/>
+  <use xlink:href="#all" stroke="#090a28" stroke-width="9" fill="#090a28"/>
+  <use xlink:href="#top" transform="translate(0 4)" fill="#c02b43" stroke="#c02b43" stroke-width="2"/>
+  <use xlink:href="#bot" transform="translate(0 4)" fill="#265bad" stroke="#265bad" stroke-width="2"/>
+  <use xlink:href="#top" fill="url(#hot)" stroke="#ffed99" stroke-width="1.2"/>
+  <use xlink:href="#de" fill="#fff1c3"/>
+  <use xlink:href="#bot" fill="url(#ice)" stroke="#adffff" stroke-width="1.2"/>
+  <path fill="#fff" d="M66 8l2 12 13 3-13 2-2 12-2-12-12-2 12-3zm190 77 2 10 12 2-12 2-2 11-2-11-11-2 11-2Z"/>
+ </g>
+</svg>
