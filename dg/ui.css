@@ -214,3 +214,14 @@ strong{color:var(--b);font-weight:800}
 #points{font:800 17px/1 Ox,sans-serif;font-variant-numeric:tabular-nums}
 #stageName{font-size:11.5px;color:#ffda76;letter-spacing:.25px}
 @container (max-width:168px){.mug{display:none}.strip{padding-left:5px}}
+
+/* Keep both ways to share in reach, even if the phone left fullscreen. */
+.hostPanel{width:354px}
+.hostPanel .inviteRow{margin:3px 0 10px;gap:17px}
+.hostPanel .inviteInfo{width:143px;align-items:center;gap:6px}
+.hostPanel .inviteInfo .cta{width:130px;height:27px;font-size:12px;margin:2px 0}
+.hostPanel .inviteHint{font-size:8.7px;margin:0}
+.hostPanel .waitLine{font-size:9px;margin:7px 0 0;color:var(--a)}
+.hostPanel .waitLine.retry{color:var(--b)}
+.waitLine.retry i{background:var(--b)}
+#turnShare:not([hidden])+.portraitHint{display:none}

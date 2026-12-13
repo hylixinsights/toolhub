@@ -83,6 +83,7 @@ function setMuted(on){muted=on;SE.mute(on);sound.innerHTML=icon(on?'mute':'sound
 function track(n){if(n!==music){music=n;SE.music(n)}}
 function setScreen(key,html){
  screen=key;menu.innerHTML=html;menu.hidden=!html;
+ $('#turnShare').hidden=true;
  arena.hidden=!active;$('#cover').hidden=active;
  $('#edge').classList.toggle('playing',active);
  sound.hidden=active&&!html;
@@ -119,6 +120,7 @@ function choose(i){
  menu.querySelectorAll('.levelChoice button').forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
  const chosen=$('#chosenLevel');
  if(chosen)chosen.textContent=levels[i];
+ if(paired)Rooms.remember(i);
  if(mode==='host'&&screen==='lobby')transmit('D'+i);
 }
 function solo(){
@@ -150,10 +152,13 @@ function duo(){
    '<p class="tip">Mantenha as duas telas abertas durante a partida.</p>'));
 }
 function error(msg){
- const wasGuest=mode==='guest';leave();
+ const wasGuest=mode==='guest',pin=code;
+ const retryJoin=wasGuest&&!active&&/^\d{6}$/.test(pin);
+ leave();
+ if(retryJoin)typed=pin;
  setScreen('error',panel('JOGAR EM DUPLA','Conexão interrompida','<p>'+safe(msg)+'</p>'+
-   btn(wasGuest?'list':'host',wasGuest?'Digitar código':'Criar outra sala','sun')+
-   link('duo','Voltar à dupla')));
+   (retryJoin?btn('join','Tentar sala '+pin,'sun')+link('list','Trocar código'):
+   btn(wasGuest?'list':'host',wasGuest?'Digitar código':'Criar outra sala','sun')+link('duo','Voltar à dupla'))));
 }
 function keypad(){
  leave();typed='';
@@ -175,14 +180,35 @@ function editDigit(k){
 function waiting(key,title,desc){
  setScreen(key,panel('JOGAR EM DUPLA',title,'<div class="connecting"></div><p>'+desc+'</p>'));
 }
-function openRoom(){
- setScreen('host',panel('1P  •  LIA','Sala aberta',
-  '<div class="inviteRow"><canvas id="roomQR" aria-label="QR Code do convite"></canvas><div class="inviteInfo">'+
-  '<p>Compartilhe o código ou peça ao parceiro para ler o QR Code.</p>'+
-  '<div id="roomCode" aria-label="Código da sala">'+code+'</div>'+
-  '<button class="cta sea" data-go="share"><span>Copiar link</span></button></div></div>'+
-  '<div class="waitLine"><i></i>Aguardando o segundo jogador</div>','hostPanel'));
- Rooms.drawQR($('#roomQR'),code);
+function portraitRoom(msg){
+ $('#turnInfo').textContent='Sala '+code+' · '+msg;
+ $('#turnAction span').textContent='Voltar à sala';
+ $('#turnShare').hidden=screen!=='host'||!navigator.share;
+}
+function openRoom(recovering=false){
+ const status=recovering?'Reconectando à mesma sala…':'Aguardando o segundo jogador';
+ if(!$('#roomCode')){
+   setScreen('host',panel('1P  •  LIA','Sala aberta',
+    '<div class="inviteRow"><canvas id="roomQR" aria-label="QR Code do convite"></canvas><div class="inviteInfo">'+
+    '<div id="roomCode" aria-label="Código da sala">'+code+'</div>'+
+    (navigator.share?'<button class="cta sun" data-go="sendInvite"><span>Compartilhar</span></button>':'')+
+    '<button class="cta sea" data-go="share"><span>Copiar link</span></button></div></div>'+
+    '<p class="inviteHint">Envie o convite ou mostre o QR Code. Volte a esta aba para jogar.</p>'+
+    '<div class="waitLine" role="status"><i></i><span></span></div>','hostPanel'));
+   Rooms.drawQR($('#roomQR'),code);
+ }
+ $('.waitLine span').textContent=status;
+ $('.waitLine').classList.toggle('retry',recovering);
+ portraitRoom(status);
+}
+async function sendInvite(){
+ if(mode!=='host'||screen!=='host'||!code)return;
+ const pin=code;
+ try{
+   await navigator.share({title:'Maré de Aço',text:'Jogue Maré de Aço comigo! Código da sala '+pin,url:Rooms.invite(pin)});
+ }catch(e){
+   if(e.name!=='AbortError'&&code===pin&&screen==='host')await share()
+ }
 }
 async function share(){
  const url=Rooms.invite(code);
@@ -192,16 +218,28 @@ async function share(){
    box.value=url;box.setAttribute('readonly','');box.style.cssText='position:fixed;left:-999px;user-select:text';
    document.body.appendChild(box);box.select();let ok=false;
    try{ok=document.execCommand('copy')}catch(e){}box.remove();
-   if(!ok){if(navigator.share)navigator.share({title:'Maré de Aço',url}).catch(()=>{});else window.prompt('Copie o convite',url);return}
+   if(!ok){window.prompt('Copie o convite',url);return}
  }
  const b=$('[data-go="share"] span');
  if(b){b.textContent='Link copiado!';setTimeout(()=>b.textContent='Copiar link',2000)}
 }
-function connect(role,n=''){
- leave();mode=role;code=n;difficulty=0;
- if(role==='host')waiting('host','Criando sala','Conectando os dois navegadores…');
+function waitForHost(){
+ if(screen!=='retryJoin'){
+   setScreen('retryJoin',panel('2P  •  CAIO','Aguardando o jogador 1',
+    '<div class="connecting"></div><div class="pin">'+code+'</div>'+
+    '<p>Vamos tentar de novo automaticamente assim que o jogador 1 voltar ao jogo.</p>'+
+    link('list','Trocar código')));
+   portraitRoom('Aguardando o jogador 1');
+ }
+}
+function connect(role,n='',saved=null){
+ leave();mode=role;code=n;difficulty=saved?.level||0;
+ if(role==='host'){
+   if(saved)openRoom(true);
+   else waiting('host','Criando sala','Conectando os dois navegadores…');
+ }else if(saved)waitForHost();
  else waiting('join','Entrando na sala','Código &nbsp; <strong>'+code+'</strong>');
- Rooms.connect(role,n,roomEvent);
+ Rooms.connect(role,n,roomEvent,saved);
 }
 function lobby(){
  paired=true;
@@ -211,6 +249,8 @@ function lobby(){
    (mode==='host'?chooser()+btn('begin','Iniciar partida','sun'):
    '<p class="guestLevel">Dificuldade <strong id="chosenLevel" aria-live="polite">'+levels[difficulty]+'</strong></p>'+
    '<p>Aguarde o primeiro jogador iniciar a partida.</p>'),'lobby'));
+ portraitRoom('Dupla pronta');
+ if(mode==='host')transmit('D'+difficulty);
  if(mode==='host'&&!loaded){
    let button=$('[data-go="begin"]');button.disabled=true;
    Art.ready.then(()=>button.disabled=false)
@@ -254,6 +294,7 @@ function command(go){
    case 'list':keypad();break;
    case 'del':editDigit('del');break;
    case 'join':if(/^\d{6}$/.test(typed))connect('guest',typed);break;
+   case 'sendInvite':sendInvite();break;
    case 'share':share();break;
    case 'begin':if(paired&&mode==='host'&&loaded)begin(0,0,0);break;
    case 'lia':case 'caio':mode='solo';if(loaded)begin(go==='caio'?1:0,0,0);else Art.ready.then(()=>{if(screen==='solo'&&mode==='solo')begin(go==='caio'?1:0,0,0)});break;
@@ -271,6 +312,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('contextmenu',e=>e.preventDefault());
 function transmit(s){if(paired)Rooms.send(s)}
 function resetSession(){
+ if(paired)Rooms.started();
  paused=false;active=true;prev=null;view=null;remoteMask=0;step=0;sync=0;clock=0;frames=0;
  clearInput();pendingEvents=[];Art.reset();setScreen('play','');SE.pause(hidden);
 }
@@ -369,10 +411,15 @@ function roomEvent(type,arg){
    if(mode)error(arg);return
  }
  if(type==='data'){receive(arg);return}
- if(type==='connected'&&(screen==='host'||screen==='join')){code=arg;lobby();return}
- if(type==='listening'&&screen==='host'){code=arg;openRoom()}
+ if(active||!mode)return;
+ if(type==='connected'){code=arg;lobby();return}
+ if(type==='retrying'||type==='listening'){
+   code=arg;paired=false;
+   if(mode==='host')openRoom(type==='retrying');
+   else waitForHost();
+ }
 }
-window.addEventListener('pageshow',e=>{if(e.persisted&&mode&&mode!=='solo')duo()});
+window.addEventListener('pageshow',()=>{lifecycle(document.hidden);size()});
 document.addEventListener('paste',e=>{
  if(screen!=='keypad')return;
  const pasted=e.clipboardData?.getData('text').trim().match(/^(?:.*#sala=)?(\d{6})$/);
@@ -427,7 +474,11 @@ for(let name of ['pointerup','pointercancel','lostpointercapture'])document.addE
 const keyMap={ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8,KeyA:1,KeyD:2,KeyW:4,KeyS:8,KeyJ:16,KeyK:32,Space:64,KeyL:128};
 document.addEventListener('keydown',e=>{
  SE.unlock();
- if(e.code==='Escape'&&!e.repeat){backAction();return}
+ if(e.code==='Escape'&&!e.repeat){
+   // Leaving fullscreen or dismissing the Android share sheet must not leave the room.
+   if(!active&&(mode==='host'||mode==='guest'))return;
+   backAction();return
+ }
  if(screen==='keypad'&&!e.ctrlKey&&!e.metaKey){
    if(/^\d$/.test(e.key)||e.key==='Backspace'){e.preventDefault();editDigit(e.key==='Backspace'?'del':e.key)}
    if(e.key==='Enter'&&typed.length===6){e.preventDefault();command('join')}
@@ -458,14 +509,24 @@ function run(now){
  }
  frames++;
 }
-setMuted(!!restore('mute'));home();
+setMuted(!!restore('mute'));
 Art.ready.then(()=>{loaded=true}).catch(()=>{leave();setScreen('missing',panel('MARÉ DE AÇO','Falha ao carregar','<p>Confira a internet e recarregue a página.</p><button class="cta sun" data-go="reload">Recarregar</button>','compact',false))});
 function checkInvite(){
  const pin=location.hash.match(/^#sala=(\d{6})$/);
  if(!pin||active)return;
+ history.replaceState(null,'',location.pathname+location.search);
+ if(mode&&code===pin[1])return;
  leave();invitation(pin[1]);
- history.replaceState(null,'',location.pathname+location.search)
 }
-checkInvite();window.addEventListener('hashchange',checkInvite);
+// A reloaded tab may still own an invitation. Inspect it before home() clears it.
+const savedRoom=Rooms.pending();
+const incoming=location.hash.match(/^#sala=(\d{6})$/);
+if(savedRoom&&(!incoming||savedRoom.code===incoming[1])){
+ if(incoming)history.replaceState(null,'',location.pathname+location.search);
+ connect(savedRoom.role,savedRoom.code,savedRoom)
+}
+else if(incoming)checkInvite();
+else home();
+window.addEventListener('hashchange',checkInvite);
 requestAnimationFrame(run);
 })();
