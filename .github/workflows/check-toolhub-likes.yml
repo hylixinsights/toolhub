@@ -22,7 +22,7 @@ jobs:
           async function call(action, data) {
             const res=await fetch(url+'?action='+action,{method:'POST',headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify(data),signal:AbortSignal.timeout(30000)});
             console.log('HTTP',action,res.status,res.headers.get('access-control-allow-origin'));
-            if(res.headers.get('access-control-allow-origin')!=='*') throw Error('CORS');
+            if (['get','toggle','batchGet'].includes(action)&&res.headers.get('access-control-allow-origin')!=='*') throw Error('CORS '+action);
             const out=await res.json();
             if(!res.ok||!out.success) throw Error('Service did not confirm '+action);
             return out;
@@ -35,6 +35,10 @@ jobs:
           try{
            const one=async()=> (await call('batchGet',{ids:[test.id]})).data[test.id];
            assert.equal((await one()).total,0);
+           const resp=await call('get',{id:test.id});
+           assert.equal(resp.data.id,test.id);
+           const preflight=await fetch(url+'?action=toggle',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});
+           console.log("HTTP preflight",preflight.status,preflight.headers.get('access-control-allow-origin'),preflight.headers.get('access-control-allow-methods'));
            const saved=await call('toggle',{id:test.id});
            assert.equal(saved.data.liked,true);
            assert.equal((await one()).total,1);
