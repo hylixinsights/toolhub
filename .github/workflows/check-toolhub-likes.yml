@@ -12,18 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check service responses without posting any data
+      - name: Check the production HTML in an isolated DOM with simulated votes
         run: |
-          node <<'JS'
-          const source=require('node:fs').readFileSync('index.html','utf8');
-          const old=source.match(/const GOOGLE_SCRIPT_URL = '([^']+)'/)[1];
-          const live='https://script.google.com/macros/s/AKfycbzpqO5fv59Ngldht1atwZc0PnaEtAXfRPBzLxQ-hzlUF3ZQ9vhGZT2i1EbcNCt4kAHd/exec';
-          async function check(url, options) {
-            const res=await fetch(url,{...options,signal:AbortSignal.timeout(18000)});
-            const txt=await res.text();
-            let details=txt.match(/<title>([^<]+)/i)?.[1]||'html';
-            if(res.headers.get('content-type')?.includes('json'))details=Object.keys(JSON.parse(txt)).slice(0,4);
-            console.log('HTTP',url===live?'immuno':'toolhub',options.method||'GET',res.status,'redirected',res.redirected,new URL(res.url).hostname,'type',res.headers.get('content-type'),'CORS',res.headers.get('access-control-allow-origin'),details);
-          }
-          Promise.all([check(old,{}),check(old,{method:'POST',body:new URLSearchParams({type:'get_likes'})}),check(live,{})]).catch(e=>{ console.error(e.message);process.exitCode=1;});
-          JS
+          npm install --no-save --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+          node _tests/catalog.cjs
