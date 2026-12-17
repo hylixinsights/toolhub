@@ -17,4 +17,6 @@ jobs:
           npm install --no-save --ignore-scripts --no-audit --no-fund jsdom@26.1.0
           node _tests/catalog.cjs
       - name: Read the shared ToolHub counts without casting votes
+        env:
+          CHECK_LIVE: "true"
         run: node _tests/public.cjs
