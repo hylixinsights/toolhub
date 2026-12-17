@@ -1,0 +1,31 @@
+name: Check ToolHub likes integration
+on:
+  push:
+    branches: [check/toolhub-catalog-20261217]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read existing public totals without casting a vote
+        run: |
+          node <<'JS'
+          const source=require('node:fs').readFileSync('index.html','utf8');
+          const endpoint=source.match(/const GOOGLE_SCRIPT_URL = '([^']+)'/)[1];
+          if(!endpoint.startsWith('https://script.google.com/macros/s/')) throw Error('Unexpected service');
+          (async()=>{
+            const res=await fetch(endpoint,{method:'POST',body:new URLSearchParams({type:'get_likes'}),signal:AbortSignal.timeout(30000)});
+            console.log('HTTP',res.status,'type',res.headers.get('content-type'),'CORS',res.headers.get('access-control-allow-origin'));
+            const data=await res.json().catch(()=>null);
+            if(!res.ok || data?.result!=='success' || !data.likes) throw Error('API did not return ToolHub likes');
+            const ids=Array.from(source.matchAll(/class="tool-card" data-id="([^"]+)"/g),m=>m[1]);
+            const counts=ids.map(id=>Number(data.likes[id]||0));
+            if(!counts.every(n=>Number.isSafeInteger(n)&&n>=0)) throw Error('Invalid counts');
+            console.log('Cards',ids.length,'with likes',counts.filter(Boolean).length,'votes',counts.reduce((sum,n)=>sum+n,0));
+          })().catch(e=>{ console.error(e.message);process.exitCode=1;});
+          JS
