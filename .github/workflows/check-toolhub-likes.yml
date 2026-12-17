@@ -12,39 +12,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify the dedicated ToolHub counters
+      - name: Check the production HTML in an isolated DOM with simulated votes
         run: |
-          node <<'JS'
-          const assert=require('node:assert/strict');
-          const {randomBytes,createHash,getDiffieHellman}=require('node:crypto');
-          const url='https://api.nostalgic.llll-ll.com/like';
-          const origin='https://toolhub.hylix.app';
-          async function call(action, data) {
-            const isPublic=['get','toggle'].includes(action);
-            const res=isPublic?await fetch(url+'?action='+action+'&id='+encodeURIComponent(data.id),{headers:{Origin:origin},cache:'no-store',signal:AbortSignal.timeout(18000)}):await fetch(url+'?action='+action,{method:'POST',headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify(data),signal:AbortSignal.timeout(30000)});
-            console.log('HTTP',action,res.status,res.headers.get('access-control-allow-origin'));
-            if (['get','toggle','batchGet'].includes(action)&&res.headers.get('access-control-allow-origin')!=='*') throw Error('CORS '+action);
-            const out=await res.json();
-            if(!res.ok||!out.success) throw Error('Service did not confirm '+action);
-            return out;
-          }
-          (async()=>{
-          // One-time key agreement. Neither the owner token nor a private key is in source or logs.
-          const group=getDiffieHellman('modp14');
-          const adminPublic=Buffer.from('d99799da78cd4bc9d204691de010a92288c25cf3ace85c132a4f6e8457bf139c3fe5662a5d29071f919b332a39272e8f2f9063c7e509f5a21f497b636591b1d51eff5f063be8f97da4cfbb2f84e387b0c6fdcd5eb958ec2081b89edba9f286c79d2c80dbc9585df16588a00f6b1afc1d0367cbc6e78c306996e939abf2f4eccec36fc2ac8709853604297c5fb728c70857ae55ad07ae31c2e2bc2e4811df94f15e44463ffd979767f81b73343d469d615ab4f913711f18425747959f26be08abf6563d4b794044cfc24f04d8f551a10da7a82d76824654a99bc15fe18d081e82d198c5127f1c4b57ed39b785dac8fff2e3dabf9912bb1507385929129ea3d6e5','hex');
-          const publicKey=group.generateKeys();
-          const token=createHash('sha256').update(group.computeSecret(adminPublic)).digest('base64url').slice(0,16);
-          console.log("Public verification key",publicKey.toString('hex'));
-          console.log("Verification digest",createHash('sha256').update(token).digest('hex'));
-          const source=require('node:fs').readFileSync('index.html','utf8');
-          const ids=Array.from(source.matchAll(/class="tool-card" data-id="([^"]+)"/g),m=>m[1]);
-          assert.equal(new Set(ids).size,27);
-          const items=ids.map(id=>({id:'toolhub-hylix-'+id,url:origin+'/#tool-'+id}));
-          const result=await call('batchCreate',{token,items});
-          console.log('Counters initialized',result.created,'already present',result.skipped);
-          assert.equal(result.created,27);
-          const {data}=await call('batchGet',{ids:items.map(item=>item.id)});
-          assert.ok(items.every(({id})=>data[id].total===0));
-          console.log('Verified',Object.keys(data).length,'empty public counters');
-          })().catch(e=>{console.error(e.message);process.exitCode=1});
-          JS
+          npm install --no-save --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+          node _tests/catalog.cjs
+      - name: Read the shared ToolHub counts without casting votes
+        run: node _tests/public.cjs

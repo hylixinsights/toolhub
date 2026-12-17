@@ -2202,6 +2202,8 @@
       const likesURL = 'https://api.nostalgic.llll-ll.com/like';
       const remoteId = id => 'toolhub-hylix-' + id;
       const order = document.getElementById('toolOrder');
+      const requestedOrder = new URLSearchParams(location.search).get('sort');
+      if (['newest', 'oldest', 'likes'].includes(requestedOrder)) order.value = requestedOrder;
       const retryCounts = document.getElementById('retryCounts');
       const voteStatus = document.getElementById('voteStatus');
       const catalog = Array.from(cards);
@@ -2300,19 +2302,19 @@
           const id = card.dataset.id;
           const row = checkCount(data[remoteId(id)], id);
           counts[id] = row.total;
-          if (row.liked && row.total > 0) voted.add(id);
+          if (row.liked && row.total > 0) {
+            voted.add(id);
+            try { localStorage.setItem(keyFor(id), '1'); } catch {}
+          }
         }
-        return { ok: true, counts };
+        return counts;
       }
 
-      function showTotals(data) {
-        if (!data || !data.ok || !data.counts || typeof data.counts !== 'object') {
-          throw new Error('Invalid vote response');
-        }
+      function showTotals(counts) {
         const next = Object.create(null);
         for (const card of catalog) {
           const id = card.dataset.id;
-          const n = data.counts[id] ?? 0;
+          const n = counts[id] ?? 0;
           if (!Number.isSafeInteger(n) || n < 0) throw new Error('Invalid like count');
           // An earlier in-flight response must never roll a just-saved vote back.
           next[id] = Math.max(n, totals?.[id] || 0);
@@ -2330,7 +2332,7 @@
           const result = await getCounts();
           if (seq === refreshSequence) showTotals(result);
         } catch {
-          if (!totals && seq === refreshSequence) retryCounts.hidden = false;
+          if (seq === refreshSequence) retryCounts.hidden = false;
         } finally {
           if (seq === refreshSequence) retryCounts.disabled = false;
         }
@@ -2361,7 +2363,7 @@
           const response = navigator.locks
             ? await navigator.locks.request(keyFor(id), record)
             : await record();
-          showTotals({ ok: true, counts: { ...totals, [id]: response.row.total } });
+          showTotals({ ...totals, [id]: response.row.total });
           voted.add(id);
           try { localStorage.setItem(keyFor(id), '1'); } catch {}
           renderCard(card);
@@ -2376,6 +2378,7 @@
       }
 
       for (const card of catalog) {
+        card.id = 'tool-' + card.dataset.id;
         const created = Date.parse(card.dataset.created + 'T00:00:00Z');
         if (Number.isFinite(created)) {
           const date = document.createElement('time');

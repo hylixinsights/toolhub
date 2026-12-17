@@ -74,4 +74,14 @@ w.fetch=async(url,opts)=>{
   assert.match(one('#voteStatus').textContent,/Unable/);
   assert.equal(one('.tool-card[data-id="presenca"] .like-count').textContent,'0');
   console.log('PASS saved likes, server duplicates, repeated clicks, network failure, privacy');
+  fail=false;
+  const other=new JSDOM(raw,{url:'https://toolhub.hylix.app/?sort=likes',runScripts:'outside-only'});
+  other.window.fetch=w.fetch;
+  other.window.eval(all('script:not([src])').at(-1).textContent);
+  await tick();
+  assert.equal(other.window.document.querySelector('#toolOrder').value,'likes');
+  assert.equal(other.window.document.querySelector('.tool-card').id,'tool-sarampo');
+  assert.equal(other.window.document.querySelector('.like-count').textContent,'11');
+  other.window.close();
+  console.log('PASS live ranking link and shared totals across visitors');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());
