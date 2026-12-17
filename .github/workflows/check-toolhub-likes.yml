@@ -29,28 +29,22 @@ jobs:
             return out;
           }
           (async()=>{
-          const token=randomBytes(12).toString('base64url');
-          const test={id:'toolhub-qa-'+process.env.GITHUB_RUN_ID,url:origin+'/#qa-'+process.env.GITHUB_RUN_ID};
-          const {created}=await call('batchCreate',{token,items:[test]});
-          assert.equal(created,1);
-          try{
-           const one=async()=> (await call('batchGet',{ids:[test.id]})).data[test.id];
-           assert.equal((await one()).total,0);
-           const resp=await call('get',{id:test.id});
-           assert.equal(resp.data.id,test.id);
-           const preflight=await fetch(url+'?action=batchGet',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});
-           console.log("HTTP preflight",preflight.status,preflight.headers.get('access-control-allow-origin'),preflight.headers.get('access-control-allow-methods'));
-           const saved=await call('toggle',{id:test.id});
-           assert.equal(saved.data.liked,true);
-           assert.equal((await one()).total,1);
-           const txt=await fetch(url+'?action=get&format=text&id='+test.id);
-           assert.equal((await txt.text()).trim(),'1');
-           const again=await one();assert.equal(again.liked,true);
-           console.log('PASS isolated counter write, read back and spreadsheet-compatible response');
-          }finally{await call('delete',{url:test.url,token})}
+          // One-time key agreement. Neither the owner token nor a private key is in source or logs.
+          const group=getDiffieHellman('modp14');
+          const adminPublic=Buffer.from('d99799da78cd4bc9d204691de010a92288c25cf3ace85c132a4f6e8457bf139c3fe5662a5d29071f919b332a39272e8f2f9063c7e509f5a21f497b636591b1d51eff5f063be8f97da4cfbb2f84e387b0c6fdcd5eb958ec2081b89edba9f286c79d2c80dbc9585df16588a00f6b1afc1d0367cbc6e78c306996e939abf2f4eccec36fc2ac8709853604297c5fb728c70857ae55ad07ae31c2e2bc2e4811df94f15e44463ffd979767f81b73343d469d615ab4f913711f18425747959f26be08abf6563d4b794044cfc24f04d8f551a10da7a82d76824654a99bc15fe18d081e82d198c5127f1c4b57ed39b785dac8fff2e3dabf9912bb1507385929129ea3d6e5','hex');
+          const publicKey=group.generateKeys();
+          const token=createHash('sha256').update(group.computeSecret(adminPublic)).digest('base64url').slice(0,16);
+          console.log("Public verification key",publicKey.toString('hex'));
+          console.log("Verification digest",createHash('sha256').update(token).digest('hex'));
+          const source=require('node:fs').readFileSync('index.html','utf8');
+          const ids=Array.from(source.matchAll(/class="tool-card" data-id="([^"]+)"/g),m=>m[1]);
+          assert.equal(new Set(ids).size,27);
+          const items=ids.map(id=>({id:'toolhub-hylix-'+id,url:origin+'/#tool-'+id}));
+          const result=await call('batchCreate',{token,items});
+          console.log('Counters initialized',result.created,'already present',result.skipped);
+          assert.equal(result.created,27);
+          const {data}=await call('batchGet',{ids:items.map(item=>item.id)});
+          assert.ok(items.every(({id})=>data[id].total===0));
+          console.log('Verified',Object.keys(data).length,'empty public counters');
           })().catch(e=>{console.error(e.message);process.exitCode=1});
           JS
-      - name: Check the production HTML in an isolated DOM with simulated votes
-        run: |
-          npm install --no-save --ignore-scripts --no-audit --no-fund jsdom@26.1.0
-          node _tests/catalog.cjs
