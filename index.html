@@ -305,6 +305,7 @@
       text-underline-offset: 3px;
     }
 
+    .like-privacy a { color: inherit; }
     .like-privacy {
       font-size: .8rem;
       color: var(--text-muted);
@@ -2081,7 +2082,7 @@
 
   </div>
 
-  <p class="like-privacy">One like per IP address per tool. When you like a tool, your browser uses ipify to create a key. The raw IP is not stored in the voting database.</p>
+  <p class="like-privacy">Your browser remembers one like per tool. <a href="https://github.com/kako-jun/nostalgic" target="_blank" rel="noopener noreferrer">Nostalgic</a> uses a daily key based on your IP address and browser to check for repeat votes.</p>
 
   <!-- Footer -->
   <div class="footer">
@@ -2198,7 +2199,8 @@
       }
 
       // Per-tool dates and likes. The title and creation date come from the card.
-      const likesURL = 'https://toolhub.hylix.app/likes-test-only';
+      const likesURL = 'https://api.nostalgic.llll-ll.com/like';
+      const remoteId = id => 'toolhub-hylix-' + id;
       const order = document.getElementById('toolOrder');
       const retryCounts = document.getElementById('retryCounts');
       const voteStatus = document.getElementById('voteStatus');
@@ -2255,7 +2257,7 @@
         btn.setAttribute('aria-pressed', String(liked));
         btn.querySelector('svg').setAttribute('fill', liked ? 'currentColor' : 'none');
         btn.setAttribute('aria-label', (liked ? 'Liked ' : 'Like ') + name + ' (' + count + ')');
-        btn.title = liked ? 'Like recorded' : 'Like ' + name + ' · One like per IP address';
+        btn.title = liked ? 'Like recorded' : 'Like ' + name + ' · One like per browser';
       }
 
       async function requestJSON(url, options, timeout = 16000) {
@@ -2269,6 +2271,38 @@
           if (!response.ok) throw new Error('HTTP ' + response.status);
           return await response.json();
         } finally { clearTimeout(timer); }
+      }
+
+      async function counters(action, body) {
+        const url = likesURL + '?action=' + action;
+        const data = action === 'batchGet'
+          ? await requestJSON(url, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body)
+            })
+          : await requestJSON(url + '&id=' + encodeURIComponent(body.id), {});
+        if (!data?.success || !data.data) throw new Error('Counts unavailable');
+        return data.data;
+      }
+
+      function checkCount(row, id) {
+        if (row?.id !== remoteId(id) || !Number.isSafeInteger(row.total)
+            || row.total < 0 || typeof row.liked !== 'boolean') {
+          throw new Error('Missing counter');
+        }
+        return row;
+      }
+
+      async function getCounts() {
+        const data = await counters('batchGet', { ids: catalog.map(c => remoteId(c.dataset.id)) });
+        const counts = Object.create(null);
+        for (const card of catalog) {
+          const id = card.dataset.id;
+          const row = checkCount(data[remoteId(id)], id);
+          counts[id] = row.total;
+          if (row.liked && row.total > 0) voted.add(id);
+        }
+        return { ok: true, counts };
       }
 
       function showTotals(data) {
@@ -2293,7 +2327,7 @@
         const seq = ++refreshSequence;
         retryCounts.disabled = true;
         try {
-          const result = await requestJSON(likesURL, {});
+          const result = await getCounts();
           if (seq === refreshSequence) showTotals(result);
         } catch {
           if (!totals && seq === refreshSequence) retryCounts.hidden = false;
@@ -2314,22 +2348,25 @@
         btn.disabled = true;
         btn.setAttribute('aria-busy', 'true');
         try {
-          // The public IP is requested only on a vote and never sent to the spreadsheet.
-          const { ip } = await requestJSON('https://api64.ipify.org?format=json', {}, 7500);
-          if (typeof ip !== 'string' || !/^[a-f0-9:.]{3,45}$/i.test(ip)) throw new Error('IP unavailable');
-          const bytes = new TextEncoder().encode('toolhub.hylix.app|' + id + '|' + ip.toLowerCase());
-          const digest = await crypto.subtle.digest('SHA-256', bytes);
-          const key = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
-          const response = await requestJSON(likesURL, {
-            method: 'POST', body: JSON.stringify({ action: 'like', id, key })
-          });
-          if (!(response?.counts?.[id] > 0)) throw new Error('Unconfirmed like');
-          showTotals(response);
+          // The API toggles a vote. Check its current state before writing, even on a retry.
+          const record = async () => {
+            if (!totals) showTotals(await getCounts());
+            const params = { id: remoteId(id) };
+            const prior = checkCount(await counters('get', params), id);
+            if (readLocal(id) || prior.liked) return { row: prior, duplicate: true };
+            const row = checkCount(await counters('toggle', params), id);
+            if (!row.liked || row.total < 1) throw new Error('Unconfirmed like');
+            return { row, duplicate: false };
+          };
+          const response = navigator.locks
+            ? await navigator.locks.request(keyFor(id), record)
+            : await record();
+          showTotals({ ok: true, counts: { ...totals, [id]: response.row.total } });
           voted.add(id);
           try { localStorage.setItem(keyFor(id), '1'); } catch {}
           renderCard(card);
           btn.classList.add('pop');
-          notify(response.duplicate ? 'A like from this IP is already counted.' : 'Like recorded.');
+          notify(response.duplicate ? 'Your like is already counted.' : 'Like recorded.');
         } catch {
           notify('Unable to confirm your like. Please try again.');
         } finally {

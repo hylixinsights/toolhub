@@ -1,11 +1,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const { webcrypto, createHash } = require('node:crypto');
+const { webcrypto } = require('node:crypto');
 const raw = fs.readFileSync("index.html","utf8");
 const service = raw.match(/const likesURL = '([^']+)'/)[1];
 const counts = { 'pubmed-timeline': 1, 'sarampo': 10, 'atlas': 10, 'omicline': 2 };
-let fail = false, writes = 0, ips = 0, duplicate = false;
+let fail = false, writes = 0, duplicate = false;
 const dom = new JSDOM(raw,{url:'https://toolhub.hylix.app/',runScripts:'outside-only'});
 const w = dom.window;
 w.TextEncoder = TextEncoder;
@@ -18,17 +18,28 @@ const sort = value=>{one('#toolOrder').value = value; one('#toolOrder').dispatch
 const tick = ()=>new Promise(resolve=>setTimeout(resolve,35));
 const search = value=>{one('#searchInput').value=value; one('#searchInput').dispatchEvent(new w.Event('input'));};
 w.fetch=async(url,opts)=>{
-  if(url==='https://api64.ipify.org?format=json'){ips++;return Response.json({ip:'198.51.100.8'});}
-  assert.equal(service,url);
+  const target = new URL(url);
+  assert.equal(service, target.origin + target.pathname);
+  assert.ok(!url.includes('ipify'));
   if(fail) return new Response('', {status:503});
-  if(opts.method==='POST'){
-    writes++;
-    const {action,id,key}=JSON.parse(opts.body);
-    assert.equal(action,'like');assert.ok(!opts.body.includes('198.51.100.8'));
-    assert.equal(key,createHash('sha256').update('toolhub.hylix.app|'+id+'|198.51.100.8').digest('hex'));
-    if(!duplicate)counts[id]=(counts[id]||0)+1;
+  const action = target.searchParams.get('action');
+  function counter(id) {
+    assert.ok(id.startsWith('toolhub-hylix-'));
+    const name = id.slice('toolhub-hylix-'.length);
+    const total = counts[name] || 0;
+    return {id, total, liked:duplicate && total > 0};
   }
-  return Response.json({ok:true,counts,duplicate});
+  if(action==='batchGet') {
+    const {ids}=JSON.parse(opts.body);assert.equal(ids.length,27);
+    return Response.json({success:true,data:Object.fromEntries(ids.map(id=>[id,counter(id)]))});
+  }
+  const id = target.searchParams.get('id');
+  const data = counter(id);
+  if(action === 'get') return Response.json({success:true,data});
+  assert.equal(action,'toggle');assert.equal(data.liked,false);
+  writes++;
+  counts[id.slice('toolhub-hylix-'.length)] = data.total+1;
+  return Response.json({success:true,data:{id,total:data.total+1,liked:true}});
 };
 (async()=>{
   w.eval(all('script:not([src])').at(-1).textContent);
@@ -39,10 +50,10 @@ w.fetch=async(url,opts)=>{
   assert.deepEqual(ids().slice(0,5),['atlas','sarampo','presenca','spaceimmunology','singlecellbiomedBR']);
   assert.equal(ids().at(-1),'pubmed-timeline');
   assert.equal(one('time.tool-created').textContent,'Dec 16, 2026');
-  assert.equal(ips,0);
+  
   sort('oldest');assert.deepEqual(ids().slice(0,2),['pubmed-timeline','3d-face-morphing']);
   sort('likes');await tick();assert.deepEqual(ids().slice(0,4),['atlas','sarampo','omicline','pubmed-timeline']);
-  assert.equal(ips,0);
+  
   console.log('PASS dates, tie-break, numeric likes, no automatic IP lookup');
   one('#filterMenu [data-category="all"]').click();
   assert.equal(ids().length,0);assert.ok(one('#noResults.show'));
@@ -56,7 +67,7 @@ w.fetch=async(url,opts)=>{
   assert.equal(ids()[0],'sarampo');
   assert.equal(one('.like-count').textContent,'11');assert.equal(one('.like-btn').getAttribute('aria-pressed'),'true');
   click('sarampo');await tick();assert.equal(writes,1);
-  duplicate=true;click('atlas');await tick();assert.equal(writes,2);
+  duplicate=true;click('atlas');await tick();assert.equal(writes,1);
   assert.equal(one('.tool-card[data-id="atlas"] .like-count').textContent,'10');
   assert.match(one('#voteStatus').textContent,/already counted/);
   fail=true;click('presenca');await tick();assert.equal(w.localStorage.getItem('toolhub.liked.v2.presenca'),null);

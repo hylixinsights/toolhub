@@ -20,7 +20,8 @@ jobs:
           const url='https://api.nostalgic.llll-ll.com/like';
           const origin='https://toolhub.hylix.app';
           async function call(action, data) {
-            const res=await fetch(url+'?action='+action,{method:'POST',headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify(data),signal:AbortSignal.timeout(30000)});
+            const isPublic=['get','toggle'].includes(action);
+            const res=isPublic?await fetch(url+'?action='+action+'&id='+encodeURIComponent(data.id),{headers:{Origin:origin},cache:'no-store',signal:AbortSignal.timeout(18000)}):await fetch(url+'?action='+action,{method:'POST',headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify(data),signal:AbortSignal.timeout(30000)});
             console.log('HTTP',action,res.status,res.headers.get('access-control-allow-origin'));
             if (['get','toggle','batchGet'].includes(action)&&res.headers.get('access-control-allow-origin')!=='*') throw Error('CORS '+action);
             const out=await res.json();
@@ -37,7 +38,7 @@ jobs:
            assert.equal((await one()).total,0);
            const resp=await call('get',{id:test.id});
            assert.equal(resp.data.id,test.id);
-           const preflight=await fetch(url+'?action=toggle',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});
+           const preflight=await fetch(url+'?action=batchGet',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});
            console.log("HTTP preflight",preflight.status,preflight.headers.get('access-control-allow-origin'),preflight.headers.get('access-control-allow-methods'));
            const saved=await call('toggle',{id:test.id});
            assert.equal(saved.data.liked,true);
@@ -49,3 +50,7 @@ jobs:
           }finally{await call('delete',{url:test.url,token})}
           })().catch(e=>{console.error(e.message);process.exitCode=1});
           JS
+      - name: Check the production HTML in an isolated DOM with simulated votes
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+          node _tests/catalog.cjs
