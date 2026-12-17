@@ -12,20 +12,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Read existing public totals without casting a vote
+      - name: Verify read-only public counts, browser compatibility and deduplication
         run: |
           node <<'JS'
-          const source=require('node:fs').readFileSync('index.html','utf8');
-          const endpoint=source.match(/const GOOGLE_SCRIPT_URL = '([^']+)'/)[1];
-          if(!endpoint.startsWith('https://script.google.com/macros/s/')) throw Error('Unexpected service');
-          (async()=>{
-            const res=await fetch(endpoint,{method:'POST',body:new URLSearchParams({type:'get_likes'}),signal:AbortSignal.timeout(30000)});
+          const assert=require('node:assert/strict');
+          async function query(id, mode){
+            const url = new URL('https://counterapi.com/api/toolhub.hylix.app/vote/'+id);
+            url.searchParams.set('unique','true');
+            if(mode==='read') url.searchParams.set('readOnly','true');
+            else url.searchParams.set('userId','toolhub-integration-test');
+            const res=await fetch(url,{headers:{Origin:'https://toolhub.hylix.app'},signal:AbortSignal.timeout(13000)});
             console.log('HTTP',res.status,'type',res.headers.get('content-type'),'CORS',res.headers.get('access-control-allow-origin'));
-            const data=await res.json().catch(()=>null);
-            if(!res.ok || data?.result!=='success' || !data.likes) throw Error('API did not return ToolHub likes');
-            const ids=Array.from(source.matchAll(/class="tool-card" data-id="([^"]+)"/g),m=>m[1]);
-            const counts=ids.map(id=>Number(data.likes[id]||0));
-            if(!counts.every(n=>Number.isSafeInteger(n)&&n>=0)) throw Error('Invalid counts');
-            console.log('Cards',ids.length,'with likes',counts.filter(Boolean).length,'votes',counts.reduce((sum,n)=>sum+n,0));
-          })().catch(e=>{ console.error(e.message);process.exitCode=1;});
+            assert.ok(res.ok);
+            assert.ok(['*','https://toolhub.hylix.app'].includes(res.headers.get('access-control-allow-origin')));
+            const data=await res.json();
+            console.log('Total',data.value);
+            assert.ok(Number.isSafeInteger(data.value) && data.value >=0);
+            return data.value;
+          }
+          (async()=>{
+            await query('atlas','read');
+            const id='test-integration-'+process.env.GITHUB_RUN_ID;
+            assert.equal(await query(id,'read'),0);
+            assert.equal(await query(id,'vote'),1);
+            assert.equal(await query(id,'vote'),1);
+            assert.equal(await query(id,'read'),1);
+          })();
           JS
