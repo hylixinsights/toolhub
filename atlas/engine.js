@@ -12,7 +12,6 @@ function xy(p,cam){
  return {x:960+(p.x-cam.x)*cam.s,y:490+(p.y-cam.y)*cam.s};
 }
 const globalCam={x:960,y:490,s:1}, all=new Map(), pairs=new Map();
-let potential=0;
 function autoCamera(a,domestic){
  if(!a.length)return globalCam;
  let lx=1920,rx=0,ty=1080,by=0;
@@ -36,7 +35,6 @@ function build(){
    p.cam=autoCamera(p.places.map(project),p.domestic);
    p.links=[];let n=p.places.length;
    p.nlinks=n*(n-1)/2;
-   potential+=p.nlinks;
    p.places.forEach(q=>{
       const id=cityKey(q);
       if(!all.has(id))all.set(id,{...q,orgs:[...q.orgs],id:all.size,n:0});
@@ -58,7 +56,7 @@ function build(){
 }
 build();
 const A=[...all.values()], C=new Set(A.map(q=>q.country)).size, E=[...pairs.values()].sort((a,b)=>b.n-a.n);
-const TOTAL=E.length, errata=P.filter(p=>p.erratum).length, valid=P.filter(p=>p.source);
+const TOTAL=E.length, valid=P.filter(p=>p.source);
 const period=p=>p.date.replace(/^\d{1,2} /,'');
 const dates=[...new Set(valid.length?[period(valid[0]),period(valid.at(-1))]:['Undated'])].join('  —  ');
 function sprite(rgb,power){
@@ -68,31 +66,80 @@ function sprite(rgb,power){
  x.fillStyle=r;x.fillRect(0,0,160,160);return c;
 }
 const mintLight=sprite('48,246,230',.95),amberLight=sprite('255,155,57',.94),
- iceLight=sprite('107,204,255',.9), ink=sprite('0,4,11',1);
+ iceLight=sprite('107,204,255',.9);
 const font=(size,bold=400,face='DM')=>g.font=bold+' '+size+'px '+face+',sans-serif';
 function text(t,x,y,c,align='left'){g.fillStyle=c;g.textAlign=align;g.fillText(t,x,y)}
-function type(s,t,x,y,c,align='left',space=1.7){
- font(s,400,'Mono');g.letterSpacing=space+'px';text(t,x,y,c,align);g.letterSpacing='0px'
-}
 function disc(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()}
 function circle(x,y,r,c,width=1){g.strokeStyle=c;g.lineWidth=width;g.beginPath();g.arc(x,y,r,0,TAU);g.stroke()}
 function glow(l,x,y,r,a,h=r){
  g.globalAlpha=clamp(a);g.drawImage(l,x-r,y-h,r*2,h*2);
 }
-function mark(){
- g.save();g.translate(88,77);g.rotate(-.5);g.lineWidth=1.8;g.strokeStyle=MINT;
- for(let r of [0,1.03,-1.03]){g.beginPath();g.ellipse(0,0,31,12,r,0,TAU);g.stroke()}
- disc(-26,6,4.7,ICE);disc(7,-25,4,GOLD);disc(14,24,3.4,ICE);disc(0,0,3.8,'#bafff4');g.restore();
-}
 // For domestic records, render the coastline, state lines and city lights
 // at the target camera scale, then blend that map into the moving world.
-const localMaps=new Map();
-const LWIDTH=2920, LHEIGHT=1712;
+// A plate takes a while to paint, so paintScene() is a generator that yields
+// whenever its time slice is used up: prepare() paints the next plate in the
+// background and countryScene() finishes at once whatever is still missing.
+const localMaps=new Map(), channel=new MessageChannel();
+const LWIDTH=2920, LHEIGHT=1712, SLICE=4;
+let job=null,timer=0,deadline=Infinity,closed=false,begun=0,rest=0,drawn=0;
+const late=()=>performance.now()>deadline;
+const sceneKey=v=>v.country+'|'+v.x+'|'+v.y+'|'+v.s;
+const release=scene=>{scene.plate.width=scene.plate.height=0};
+function keep(key,scene){
+ // Least recently used first. Clearing the canvas frees its memory right away.
+ while(localMaps.size>=3){const [old,gone]=localMaps.entries().next().value;localMaps.delete(old);release(gone)}
+ localMaps.set(key,scene);
+}
+function drop(){if(job){job.it.return();job=null}}
 function countryScene(view){
- if(localMaps.has(view))return localMaps.get(view);
- if(localMaps.size>=3)localMaps.delete(localMaps.keys().next().value);
+ const key=sceneKey(view);
+ let scene=localMaps.get(key);
+ if(scene){localMaps.delete(key);localMaps.set(key,scene);return scene}
+ if(job&&job.key!==key)drop();
+ const it=job?job.it:paintScene(view);job=null;
+ deadline=Infinity;
+ for(let r=it.next();;r=it.next())if(r.done){scene=r.value;break}
+ keep(key,scene);
+ return scene
+}
+function prepare(view){
+ if(closed||!layers.coasts)return;
+ const key=sceneKey(view);
+ if(localMaps.has(key)||job&&job.key===key)return;
+ drop();job={key,it:paintScene(view)};pump()
+}
+function pump(){
+ if(timer||!job)return;
+ timer=setTimeout(()=>{
+   if(!job){timer=0;return}
+   const current=job;
+   begun=performance.now();deadline=begun+SLICE;
+   try{
+     const r=current.it.next();
+     if(r.done){job=null;keep(current.key,r.value)}
+   }catch(e){job=null}
+   // The canvas work recorded by a slice is rasterized as its task ends.
+   // This message is answered after that, so the answer times the whole block.
+   channel.port2.postMessage(0)
+ },rest)
+}
+channel.port1.onmessage=()=>{
+ // While the map is animating, rest for as long as the block took,
+ // so that the frames keep half of the thread.
+ const now=performance.now();
+ timer=0;rest=now-drawn>120?0:min(50,now-begun);
+ if(!closed)pump()
+};
+function dispose(){
+ closed=true;clearTimeout(timer);timer=0;drop();channel.port1.close();
+ localMaps.forEach(release);localMaps.clear();
+ portraitMedia.removeEventListener?.('change',redraw)
+}
+function* paintScene(view){
  const plate=document.createElement('canvas');
  plate.width=LWIDTH;plate.height=LHEIGHT;
+ let finished=false,work=0;
+ try{
  const c=plate.getContext('2d'),w=plate.width,h=plate.height,iso=layers.codes[view.country];
  let seed=73451;
  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
@@ -110,8 +157,14 @@ function countryScene(view){
    for(let k=2;k<pts.length;k+=2){p=conv(pts[k]/100,pts[k+1]/100);path.lineTo(p[0],p[1])}
    path.closePath()
  }
- for(const row of layers.coasts){shape(row,land);if(row[4]===iso)shape(row,inland)}
- for(const row of layers.regions)if(row[4]===iso)shape(row,states);
+ for(const row of layers.coasts){
+   shape(row,land);if(row[4]===iso)shape(row,inland);
+   if(!(++work&63)&&late())yield
+ }
+ for(const row of layers.regions)if(row[4]===iso){
+   shape(row,states);
+   if(!(++work&63)&&late())yield
+ }
  c.lineCap='round';c.lineJoin='round';
  c.fillStyle=radial(w*.49,h*.46,1360,'#092a48','#030b19');
  c.fillRect(0,0,w,h);
@@ -119,10 +172,13 @@ function countryScene(view){
     c.strokeStyle=color;c.lineWidth=width;c.stroke(path)
  }
  for(const [width,alpha] of [[176,.021],[104,.033],[68,.048],[41,.06],[24,.09],[13,.13],[6,.19],[2,.42]]){
-   stroke(land,'rgba(48,157,227,'+alpha+')',width)
+   stroke(land,'rgba(48,157,227,'+alpha+')',width);
+   if(late())yield
  }
  c.fillStyle=radial(w*.49,h*.50,1600,'#0c2c42','#051527');c.fill(land,'evenodd');
+ if(late())yield;
  c.fillStyle=radial(w*.46,h*.44,1330,'#103752','#082239');c.fill(inland,'evenodd');
+ if(late())yield;
  // A low-contrast layer of geographic texture keeps coastlines crisp.
  c.save();c.clip(land,'evenodd');
  for(const res of [11,24,49,116,256,628]){
@@ -132,7 +188,8 @@ function countryScene(view){
      const v=rand();pixels.data[k]=v*46;pixels.data[k+1]=v*109;
      pixels.data[k+2]=v*164;pixels.data[k+3]=255
    }
-   b.putImageData(pixels,0,0);c.globalAlpha=res<80?.12:.075;c.drawImage(box,0,0,w,h)
+   b.putImageData(pixels,0,0);c.globalAlpha=res<80?.12:.075;c.drawImage(box,0,0,w,h);
+   if(late())yield
  }
  c.globalAlpha=.47;c.fillStyle='#01152e';c.fillRect(0,0,w,h);
  c.globalAlpha=1;
@@ -140,6 +197,7 @@ function countryScene(view){
  for(let x=2;x<w;x+=7)for(let y=1;y<h;y+=7)field.rect(x,y+(x%2)*3,1.36,1.36);
  c.fillStyle='#6ebad02b';c.fill(field);
  c.restore();
+ if(late())yield;
  c.save();c.clip(inland,'evenodd');stroke(states,'rgba(114,192,226,.29)',1.13);c.restore();
  stroke(land,'#6ccdf166',1.03);stroke(inland,'#8ae1ffbf',1.45);
  // Small geographic references follow meridians and parallels.
@@ -155,11 +213,14 @@ function countryScene(view){
   let p=conv(0,lat);c.moveTo(0,p[1]);c.lineTo(w,p[1])
  }
  c.stroke();
+ if(late())yield;
  const spots=layers.lights, anchors=[];
  c.globalCompositeOperation='lighter';
+ work=0;
  for(let i=0;i<spots.length;i+=3){
+   if(work>300){work=0;if(late())yield}
    const [x,y]=conv(spots[i]/1000,spots[i+1]/1000),p=spots[i+2]/10;
-   if(x<0||x>w||y<0||y>h)continue;
+   if(x<0||x>w||y<0||y>h){work+=.05;continue}
    const power=clamp((p-2.6)/4,.08,1),f=.4+power*.6;
    if(p>4.4 && x>w/2-980&&x<w/2+980&&y>h/2-480&&y<h/2+400)anchors.push({x,y,p});
    let r=6+38*power**2;
@@ -167,6 +228,7 @@ function countryScene(view){
    c.globalAlpha=.25*f;c.drawImage(iceLight,x-7*f,y-7*f,14*f,14*f);
    c.fillStyle='#87d1f3';c.globalAlpha=.52*f;c.fillRect(x-.65,y-.65,1.55*f,1.55*f);
    const scatter=max(0,Math.floor(1+power**4.3*320));
+   work+=3+scatter;
    for(let j=0;j<scatter;j++){
      const angle=rand()*TAU;
      const distance=(rand()+.17)*Math.sqrt(-Math.log(rand()+1e-9))*(7+power*32)*Math.sqrt(view.s/7);
@@ -177,6 +239,7 @@ function countryScene(view){
      if(j%3===0){c.globalAlpha=.11;c.drawImage(iceLight,a-4,b-4,8,8)}
    }
  }
+ if(late())yield;
  c.globalAlpha=1;c.globalCompositeOperation='source-over';
  c.fillStyle=radial(w*.50,h*.50,1170,'rgba(1,6,18,0)','rgba(1,6,18,.75)');
  c.fillRect(0,0,w,h);
@@ -187,9 +250,9 @@ function countryScene(view){
    for(const [u,a] of [[0,0],[.115,1],[.885,1],[1,0]])mask.addColorStop(u,'rgba(0,0,0,'+a+')');
    c.fillStyle=mask;c.fillRect(0,0,w,h)
  }
- const scene={plate,anchors:anchors.sort((a,b)=>b.p-a.p).slice(0,170)};
- localMaps.set(view,scene);
- return scene
+ finished=true;
+ return {plate,anchors:anchors.sort((a,b)=>b.p-a.p).slice(0,170)}
+ }finally{if(!finished)plate.width=plate.height=0}
 }
 function detailLayer(cam,time){
  if(!cam.detail || !layers.coasts || cam.blend<=.001)return;
@@ -421,7 +484,6 @@ function lineCross(a,b,c,d,e,f,h,i){
  const side=(a,b,c,d,e,f)=>(c-a)*(f-b)-(d-b)*(e-a);
  return side(a,b,c,d,e,f)*side(a,b,c,d,h,i)<0 && side(e,f,h,i,a,b)*side(e,f,h,i,c,d)<0;
 }
-let hits=[];
 const portraitMedia=matchMedia('(orientation:portrait) and (max-width:950px)');
 let mini=false;
 function labels(p,cam,phase,alpha){
@@ -449,16 +511,7 @@ function labels(p,cam,phase,alpha){
    font(b.small);
    b.lines.forEach((s,i)=>{let y=b.t+b.fs+(i+1)*(b.small+5);g.strokeText(s,x,y);text(s,x,y,'#abeee3',align)});
    g.restore();
-   hits.push({l:b.l+dx-6,r:b.r+dx+6,t:b.t+dy-5,b:b.b+dy+5,city:b.o.q})
  }
-}
-function wrapTitle(s,limit){
- let out=[],line='';
- for(let word of s.split(/\s+/)){
-  if(measure(line+' '+word)>limit && line){out.push(line);line=''}
-  line=(line?line+' ':'')+word;
- }
- if(line)out.push(line);return out
 }
 function cameraAt(i,u){
  if(i<0)return globalCam;
@@ -467,11 +520,15 @@ function cameraAt(i,u){
 }
 function indexAt(t){return t<intro?-1:t>=END?N:min(N-1,Math.floor((t-intro)/STEP))}
 const summaryEdges=E.length<=620?E:E.filter((e,j)=>j<130||random(j)<445/E.length);
-function drawAt(time){mini=portraitMedia.matches;
+// later[k] is the camera of the first record from k onwards that zooms into a country.
+const later=[];
+for(let k=N,next=null;k>=0;k--){later[k]=next;if(k&&P[k-1].cam.local)next=P[k-1].cam}
+let shown=0;
+const redraw=()=>drawAt(shown);
+function drawAt(time){mini=portraitMedia.matches;shown=time;drawn=performance.now();
  const t=clamp(time,0,duration),i=indexAt(t),p=P[i],over=!p,phase=i<0?t/intro:i===N?(t-END)/outro:(t-intro-i*STEP)/STEP;
  const cam=cameraAt(i,phase);
- backdrop(cam,t);hits=[];
- const fade=(i<0?1:norm(phase,.005,.094))*(i===N?1:1-norm(phase,.89,1));
+ backdrop(cam,t);
  if(over){
    const strength=i<0?1-norm(phase,.81,1):norm(phase,.02,.22);
    const start=(i<0?.57:0)+phase;
@@ -481,10 +538,13 @@ function drawAt(time){mini=portraitMedia.matches;
    const a=(1-norm(phase,.876,1))*(moving?norm(phase,.17,.315):1);
    rays(p.links,cam,t,phase,a,false);nodes(p.places,cam,t,phase,a,false);
    labels(p,cam,phase,a);
-   for(const q of p.places){let {x,y}=xy(q,cam);hits.push({l:x-13,r:x+13,t:y-13,b:y+13,city:q})}
  }
- return;
+ // Paint ahead the plate this record still needs, or the one for the next country zoom.
+ const ahead=p&&p.cam.local&&!localMaps.has(sceneKey(p.cam))?p.cam:later[i+1];
+ if(ahead)prepare(ahead);
 }
+// A paused map still follows the phone when it is rotated.
+portraitMedia.addEventListener?.('change',redraw);
 const ranked=A.slice().sort((a,b)=>b.n-a.n||a.city.localeCompare(b.city,'en'))
 function poster(limit,name){
  backdrop(globalCam,2)
@@ -498,7 +558,7 @@ function poster(limit,name){
  line('COLLABORATION ATLAS    /    PUBMED',78,90,29,MINT,700)
  line(name||'Research collaborations',75,190,74,ICE,700)
  line(dates,80,255,32,'#aac9d4')
- line(N+' records     /     '+A.length+' cities     /     '+C+' countries     /     '+TOTAL+' city pairs',78,1308,43)
+ line([N+' '+unit(N,'record','records'),A.length+' '+unit(A.length,'city','cities'),C+' '+unit(C,'country','countries'),TOTAL+' '+unit(TOTAL,'city pair','city pairs')].join('     /     '),78,1308,43)
  line('One count per city per PMID   ·   Map data © GeoNames (CC BY 4.0) and Natural Earth',78,1385,24,'#8caab8')
  ctx.fillStyle='#0b1926';ctx.fillRect(2020,0,540,1440)
  line('TOP CITIES',2065,93,32,MINT,700);line('By number of records',2065,141,26,'#a6bdcc')
@@ -512,5 +572,5 @@ function poster(limit,name){
  line('hylix.app',2310,1380,38,'#93b6c1',700)
  return out
 }
-return {ranked,drawAt,indexAt,poster,END,C,TOTAL,dates}
+return {ranked,drawAt,indexAt,poster,dispose,timeOf:i=>intro+2.6+i*STEP,HOME:intro/2,END,C,TOTAL,dates}
 }
