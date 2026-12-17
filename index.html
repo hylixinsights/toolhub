@@ -203,69 +203,139 @@
       flex-shrink: 0;
     }
 
-    /* ─── Sort Dropdown ─── */
-    .sort-dropdown {
-      position: relative;
-    }
-
-    .sort-menu {
-      position: absolute;
-      top: calc(100% + 8px);
-      left: 0;
-      background: rgba(31, 40, 51, 0.95);
-      backdrop-filter: blur(20px);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 14px;
-      min-width: 200px;
-      padding: 8px;
-      opacity: 0;
-      visibility: hidden;
-      transform: translateY(-8px);
-      transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-      z-index: 500;
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
-    }
-
-    .sort-menu.open {
-      opacity: 1;
-      visibility: visible;
-      transform: translateY(0);
-    }
-
-    .sort-option {
-      display: flex;
+    /* The selected order stays visible, including on small screens. */
+    .order-control {
+      display: inline-flex;
       align-items: center;
-      gap: 10px;
-      padding: 12px 16px;
-      border-radius: 10px;
-      font-size: 0.875rem;
-      color: var(--text-muted);
-      cursor: pointer;
-      transition: all 0.2s;
-      border: none;
-      background: none;
-      width: 100%;
-      font-family: inherit;
-      text-align: left;
-    }
-
-    .sort-option:hover {
-      background: rgba(102, 252, 241, 0.06);
-      color: var(--text-main);
-    }
-
-    .sort-option.selected {
+      position: relative;
       color: var(--accent);
     }
 
-    .sort-option .check-mark {
-      margin-left: auto;
-      opacity: 0;
-      transition: opacity 0.2s;
+    .order-control .toolbar-btn {
+      appearance: none;
+      -webkit-appearance: none;
+      border-color: rgba(102, 252, 241, .32);
+      background: rgba(102, 252, 241, .07);
+      color: var(--accent);
+      padding: 0 33px 0 40px;
+      min-height: 42px;
+      color-scheme: dark;
     }
 
-    .sort-option.selected .check-mark {
-      opacity: 1;
+    .order-control option {
+      color: var(--text-main);
+      background-color: var(--card-bg);
+    }
+
+    .order-control > svg {
+      width: 17px;
+      height: 17px;
+      left: 15px;
+      position: absolute;
+      pointer-events: none;
+    }
+
+    .order-control > svg:last-child {
+      left: auto;
+      right: 13px;
+      width: 14px;
+    }
+
+    .toolbar-btn:focus-visible, .like-btn:focus-visible, .retry-counts:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .tool-created {
+      color: #b5bfc9;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: .78rem;
+      font-weight: 500;
+      margin-bottom: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tool-created::before {
+      content: '';
+      width: 13px;
+      height: 13px;
+      background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M3 10h18M8 3v4m8-4v4'/%3E%3C/svg%3E") center/contain no-repeat;
+    }
+
+    .like-btn[aria-busy="true"] {
+      cursor: wait;
+      opacity: .75;
+    }
+
+    .like-btn[aria-busy="true"] svg {
+      color: var(--like-color);
+      animation: votePending .65s ease infinite alternate;
+    }
+
+    @keyframes votePending { to { transform: scale(.72); } }
+
+    .vote-status:not(:empty) {
+      position: fixed;
+      z-index: 1100;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 90vw;
+      padding: 12px 20px;
+      font-size: .9rem;
+      color: var(--text-main);
+      background: var(--card-bg);
+      box-shadow: 0 6px 24px #0006;
+      border: 1px solid #ffffff30;
+      border-radius: 12px;
+    }
+
+    .retry-counts {
+      color: var(--accent);
+      border: 0;
+      background: none;
+      cursor: pointer;
+      font: inherit;
+      font-size: .85rem;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .like-privacy a { color: inherit; }
+    .like-privacy {
+      font-size: .8rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin: 24px auto;
+      padding: 0 24px;
+      text-align: center;
+    }
+
+    @media (max-width: 768px) {
+      .toolbar { gap: 8px; }
+      .toolbar-btn { min-height: 42px; }
+      .filter-dropdown .filter-menu { left: auto; right: 0; }
+      .header:has(.search-input.active) .header-text { display: none; }
+      .header .search-input.active { width: min(48vw, 220px); }
+      .header-tagline { font-size: 1rem; }
+      .header-left { gap: 10px; }
+    }
+
+    @media (max-width: 400px) {
+      .toolbar { padding: 0 14px; }
+      .toolbar-btn { padding: 10px 12px; font-size: .81rem; }
+      .order-control .toolbar-btn { padding-left: 32px; padding-right: 28px; }
+      .order-control > svg { left: 10px; }
+      .order-control > svg:last-child { right: 10px; }
+      .header-tagline { font-size: .9rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .like-btn.pop svg, .like-btn[aria-busy="true"] svg { animation: none; }
     }
 
     /* ─── Category Filter Dropdown ─── */
@@ -1007,36 +1077,19 @@
 
   <!-- Toolbar: Sort + Filter -->
   <div class="toolbar">
-    <!-- Sort -->
-    <div class="sort-dropdown">
-      <button class="toolbar-btn" id="sortBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-          stroke-linejoin="round">
-          <path d="M3 6h18M3 12h12M3 18h6" />
-        </svg>
-        Sort
-      </button>
-      <div class="sort-menu" id="sortMenu">
-        <button class="sort-option selected" data-sort="newest">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-            <line x1="16" y1="2" x2="16" y2="6" />
-            <line x1="8" y1="2" x2="8" y2="6" />
-            <line x1="3" y1="10" x2="21" y2="10" />
-          </svg>
-          Newest First
-          <span class="check-mark">✓</span>
-        </button>
-        <button class="sort-option" data-sort="likes">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path
-              d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-          </svg>
-          Most Liked
-          <span class="check-mark">✓</span>
-        </button>
-      </div>
-    </div>
+    <label class="order-control">
+      <select class="toolbar-btn" id="toolOrder" aria-label="Sort tools">
+        <option value="newest" selected>Newest First</option>
+        <option value="oldest">Oldest First</option>
+        <option value="likes">Most Liked</option>
+      </select>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+        stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 5h12M3 11h8M3 17h4m11-9v13l-4-4m4 4 4-4"/>
+      </svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+        stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+    </label>
 
     <!-- Filter -->
     <div class="filter-dropdown">
@@ -1051,7 +1104,9 @@
         <!-- Populated by JS -->
       </div>
     </div>
+    <button class="retry-counts" id="retryCounts" hidden>Like counts unavailable. Retry</button>
   </div>
+  <div class="vote-status" id="voteStatus" role="status" aria-live="polite"></div>
 
   <!-- Cards Grid -->
   <div class="grid-container" id="cardsGrid">
@@ -1085,7 +1140,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1121,7 +1176,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1157,7 +1212,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1185,7 +1240,7 @@
           </a>
           <button class="like-btn" data-id="spaceimmunology">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1224,7 +1279,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1262,7 +1317,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1299,7 +1354,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1334,7 +1389,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1342,7 +1397,7 @@
 
 
     <!-- Card: LatteScope -->
-    <div class="tool-card" data-id="lattescope" data-category="BIBLIOMETRICS"
+    <div class="tool-card" data-id="lattescope" data-category="Bibliometrics"
       data-keywords="Lattes,academic production,publications,supervision,Brazilian researchers,scientific activity,career tracking"
       data-created="2026-03-21">
       <div class="card-img-wrapper">
@@ -1370,14 +1425,14 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
     </div>
 
     <!-- Card: Coauthor Net Imunologia -->
-    <div class="tool-card" data-id="coauthor-imuno" data-category="BIBLIOMETRICS"
+    <div class="tool-card" data-id="coauthor-imuno" data-category="Bibliometrics"
       data-keywords="coauthorship,collaboration networks,scientometrics,research mapping,academic networks,publication analysis"
       data-created="2026-03-21">
       <div class="card-img-wrapper">
@@ -1405,14 +1460,14 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
     </div>
 
     <!-- Card: sci70 -->
-    <div class="tool-card" data-id="sci70" data-category="BIBLIOMETRICS"
+    <div class="tool-card" data-id="sci70" data-category="Bibliometrics"
       data-keywords="bar race,scientific publications,disease trends,global health,research patterns,bibliometrics"
       data-created="2026-03-21">
       <div class="card-img-wrapper">
@@ -1440,7 +1495,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1475,7 +1530,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1510,14 +1565,14 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
     </div>
 
     <!-- Card: MDP -->
-    <div class="tool-card" data-id="mdp" data-category="OMICS"
+    <div class="tool-card" data-id="mdp" data-category="Omics"
       data-keywords="transcriptomics,perturbation analysis,disease signatures,RNA-seq,systems biology,omics analysis"
       data-created="2026-03-21">
       <div class="card-img-wrapper">
@@ -1545,14 +1600,14 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
     </div>
 
     <!-- Card: CEMiTool -->
-    <div class="tool-card" data-id="cemitool" data-category="OMICS"
+    <div class="tool-card" data-id="cemitool" data-category="Omics"
       data-keywords="gene coexpression,network biology,RNA-seq,pathway enrichment,systems biology,gene modules"
       data-created="2026-03-21">
       <div class="card-img-wrapper">
@@ -1580,7 +1635,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1616,7 +1671,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1652,7 +1707,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1689,7 +1744,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1725,7 +1780,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1762,7 +1817,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1797,7 +1852,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1833,7 +1888,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1869,7 +1924,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1904,7 +1959,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1939,7 +1994,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -1974,7 +2029,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -2009,7 +2064,7 @@
               <path
                 d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="like-count">0</span>
+            <span class="like-count">–</span>
           </button>
         </div>
       </div>
@@ -2026,6 +2081,8 @@
     </div>
 
   </div>
+
+  <p class="like-privacy">Your browser remembers one like per tool. <a href="https://github.com/kako-jun/nostalgic" target="_blank" rel="noopener noreferrer">Nostalgic</a> uses a daily key based on your IP address and browser to check for repeat votes.</p>
 
   <!-- Footer -->
   <div class="footer">
@@ -2113,7 +2170,7 @@
       const grid = document.getElementById('cardsGrid');
       const noResults = document.getElementById('noResults');
 
-      // CONFIGURATION: Replace this with your Web App URL
+      // Existing suggestion and subscription forms
       const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzrUx_AEx9tNyoVoMaJtGRGgU9fnFw0_U5Egqhc1LPFgD1QNQUWhUSxvmgelNCVNBNN/exec';
 
       // ─── Helper: Send to Google Sheet ───
@@ -2141,95 +2198,215 @@
         }
       }
 
-      // ─── 1. Like Buttons ───
-      let clientIP = 'unknown';
-
-      async function initClientIP() {
-        try {
-          const response = await fetch('https://api.ipify.org?format=json');
-          const data = await response.json();
-          clientIP = data.ip;
-        } catch (e) {
-          console.error('Could not fetch IP:', e);
-        }
-      }
-
-      function getLocalLikes() {
-        try { return JSON.parse(localStorage.getItem('toolhub_likes') || '{}'); }
-        catch { return {}; }
-      }
-
-      function saveLocalLikes(likes) {
-        localStorage.setItem('toolhub_likes', JSON.stringify(likes));
-      }
-
-      async function fetchGlobalLikes() {
-        try {
-          const response = await sendToSheet({ type: 'get_likes' });
-          if (response.result === 'success' && response.likes) {
-            document.querySelectorAll('.like-btn').forEach(btn => {
-              const id = btn.dataset.id;
-              if (response.likes[id] !== undefined) {
-                btn.querySelector('.like-count').textContent = response.likes[id];
-              }
-            });
-            if (currentSort === 'likes') sortCards();
-          }
-        } catch (e) {
-          console.error('Failed to fetch global likes', e);
-        }
-      }
-
-      function initLikes() {
-        const localLikes = getLocalLikes();
-        document.querySelectorAll('.like-btn').forEach(btn => {
-          const id = btn.dataset.id;
-          const liked = localLikes[id]?.liked || false;
-
-          if (liked) {
-            btn.classList.add('liked');
-            btn.querySelector('svg').setAttribute('fill', 'currentColor');
-          } else {
-            btn.classList.remove('liked');
-            btn.querySelector('svg').setAttribute('fill', 'none');
-          }
-        });
-      }
-
-      document.querySelectorAll('.like-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.id;
-          const localLikes = getLocalLikes();
-          if (!localLikes[id]) localLikes[id] = { liked: false };
-
-          let actionType = 'like';
-          let countSpan = btn.querySelector('.like-count');
-          let currentCount = parseInt(countSpan.textContent) || 0;
-
-          if (localLikes[id].liked) {
-            localLikes[id].liked = false;
-            countSpan.textContent = Math.max(0, currentCount - 1);
-            btn.classList.remove('liked');
-            btn.querySelector('svg').setAttribute('fill', 'none');
-            actionType = 'unlike';
-          } else {
-            localLikes[id].liked = true;
-            countSpan.textContent = currentCount + 1;
-            btn.classList.add('liked');
-            btn.querySelector('svg').setAttribute('fill', 'currentColor');
-            btn.classList.remove('pop');
-            void btn.offsetWidth; // Force reflow
-            btn.classList.add('pop');
-          }
-
-          saveLocalLikes(localLikes);
-          sendToSheet({ type: actionType, ip: clientIP, toolId: id });
-        });
+      // Per-tool dates and likes. The title and creation date come from the card.
+      const likesURL = 'https://api.nostalgic.llll-ll.com/like';
+      const remoteId = id => 'toolhub-hylix-' + id;
+      const order = document.getElementById('toolOrder');
+      const requestedOrder = new URLSearchParams(location.search).get('sort');
+      if (['newest', 'oldest', 'likes'].includes(requestedOrder)) order.value = requestedOrder;
+      const retryCounts = document.getElementById('retryCounts');
+      const voteStatus = document.getElementById('voteStatus');
+      const catalog = Array.from(cards);
+      const byDate = new Intl.DateTimeFormat('en-US', {
+        year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
       });
+      const numbers = new Intl.NumberFormat('en-US');
+      let totals = null;
+      let refreshSequence = 0;
+      let statusTimer;
 
-      initClientIP();
-      initLikes();
-      fetchGlobalLikes();
+      function sortCards() {
+        // Stable sorting keeps the curated order for dates that tie.
+        const sorted = catalog.slice().sort((a, b) => {
+          if (order.value === 'likes' && totals) {
+            const difference = (totals[b.dataset.id] || 0) - (totals[a.dataset.id] || 0);
+            if (difference) return difference;
+          }
+          if (!a.dataset.created || !b.dataset.created) {
+            return Number(!!b.dataset.created) - Number(!!a.dataset.created);
+          }
+          const date = a.dataset.created.localeCompare(b.dataset.created);
+          return order.value === 'oldest' ? date : -date;
+        });
+        const active = document.activeElement;
+        // Move only cards that changed position. Preserve the visibility of filtered cards.
+        sorted.forEach((card, i) => {
+          if (grid.children[i] !== card) grid.insertBefore(card, grid.children[i] || noResults);
+        });
+        if (active && grid.contains(active)) active.focus({ preventScroll: true });
+      }
+
+      function notify(text) {
+        clearTimeout(statusTimer);
+        voteStatus.textContent = text;
+        statusTimer = setTimeout(() => { voteStatus.textContent = ''; }, 4500);
+      }
+
+      const keyFor = id => 'toolhub.liked.v2.' + id;
+      const voted = new Set();
+      function readLocal(id) {
+        try { return localStorage.getItem(keyFor(id)) === '1'; } catch { return false; }
+      }
+
+      function renderCard(card) {
+        const id = card.dataset.id;
+        const btn = card.querySelector('.like-btn');
+        const name = card.querySelector('.tool-title').textContent.trim();
+        const count = totals ? numbers.format(totals[id] || 0) : '–';
+        const liked = voted.has(id);
+        btn.querySelector('.like-count').textContent = count;
+        btn.classList.toggle('liked', liked);
+        btn.setAttribute('aria-pressed', String(liked));
+        btn.querySelector('svg').setAttribute('fill', liked ? 'currentColor' : 'none');
+        btn.setAttribute('aria-label', (liked ? 'Liked ' : 'Like ') + name + ' (' + count + ')');
+        btn.title = liked ? 'Like recorded' : 'Like ' + name + ' · One like per browser';
+      }
+
+      async function requestJSON(url, options, timeout = 16000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeout);
+        try {
+          const response = await fetch(url, {
+            credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+            ...options, signal: controller.signal
+          });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          return await response.json();
+        } finally { clearTimeout(timer); }
+      }
+
+      async function counters(action, body) {
+        const url = likesURL + '?action=' + action;
+        const data = action === 'batchGet'
+          ? await requestJSON(url, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body)
+            })
+          : await requestJSON(url + '&id=' + encodeURIComponent(body.id), {});
+        if (!data?.success || !data.data) throw new Error('Counts unavailable');
+        return data.data;
+      }
+
+      function checkCount(row, id) {
+        if (row?.id !== remoteId(id) || !Number.isSafeInteger(row.total)
+            || row.total < 0 || typeof row.liked !== 'boolean') {
+          throw new Error('Missing counter');
+        }
+        return row;
+      }
+
+      async function getCounts() {
+        const data = await counters('batchGet', { ids: catalog.map(c => remoteId(c.dataset.id)) });
+        const counts = Object.create(null);
+        for (const card of catalog) {
+          const id = card.dataset.id;
+          const row = checkCount(data[remoteId(id)], id);
+          counts[id] = row.total;
+          if (row.liked && row.total > 0) {
+            voted.add(id);
+            try { localStorage.setItem(keyFor(id), '1'); } catch {}
+          }
+        }
+        return counts;
+      }
+
+      function showTotals(counts) {
+        const next = Object.create(null);
+        for (const card of catalog) {
+          const id = card.dataset.id;
+          const n = counts[id] ?? 0;
+          if (!Number.isSafeInteger(n) || n < 0) throw new Error('Invalid like count');
+          // An earlier in-flight response must never roll a just-saved vote back.
+          next[id] = Math.max(n, totals?.[id] || 0);
+        }
+        totals = next;
+        retryCounts.hidden = true;
+        catalog.forEach(renderCard);
+        if (order.value === 'likes') sortCards();
+      }
+
+      async function refreshLikes() {
+        const seq = ++refreshSequence;
+        retryCounts.disabled = true;
+        try {
+          const result = await getCounts();
+          if (seq === refreshSequence) showTotals(result);
+        } catch {
+          if (seq === refreshSequence) retryCounts.hidden = false;
+        } finally {
+          if (seq === refreshSequence) retryCounts.disabled = false;
+        }
+      }
+
+      async function likeTool(card, btn) {
+        const id = card.dataset.id;
+        if (btn.disabled) return;
+        if (voted.has(id) || readLocal(id)) {
+          voted.add(id);
+          renderCard(card);
+          notify('Your like is already recorded.');
+          return;
+        }
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        try {
+          // The API toggles a vote. Check its current state before writing, even on a retry.
+          const record = async () => {
+            if (!totals) showTotals(await getCounts());
+            const params = { id: remoteId(id) };
+            const prior = checkCount(await counters('get', params), id);
+            if (readLocal(id) || prior.liked) return { row: prior, duplicate: true };
+            const row = checkCount(await counters('toggle', params), id);
+            if (!row.liked || row.total < 1) throw new Error('Unconfirmed like');
+            return { row, duplicate: false };
+          };
+          const response = navigator.locks
+            ? await navigator.locks.request(keyFor(id), record)
+            : await record();
+          showTotals({ ...totals, [id]: response.row.total });
+          voted.add(id);
+          try { localStorage.setItem(keyFor(id), '1'); } catch {}
+          renderCard(card);
+          btn.classList.add('pop');
+          notify(response.duplicate ? 'Your like is already counted.' : 'Like recorded.');
+        } catch {
+          notify('Unable to confirm your like. Please try again.');
+        } finally {
+          btn.disabled = false;
+          btn.removeAttribute('aria-busy');
+        }
+      }
+
+      for (const card of catalog) {
+        card.id = 'tool-' + card.dataset.id;
+        const created = Date.parse(card.dataset.created + 'T00:00:00Z');
+        if (Number.isFinite(created)) {
+          const date = document.createElement('time');
+          date.className = 'tool-created';
+          date.dateTime = card.dataset.created;
+          date.textContent = byDate.format(created);
+          card.querySelector('.tool-title').before(date);
+        } else {
+          delete card.dataset.created;
+        }
+        if (readLocal(card.dataset.id)) voted.add(card.dataset.id);
+        const btn = card.querySelector('.like-btn');
+        btn.addEventListener('click', () => likeTool(card, btn));
+        renderCard(card);
+      }
+      order.addEventListener('change', () => {
+        sortCards();
+        if (order.value === 'likes') refreshLikes();
+      });
+      retryCounts.addEventListener('click', refreshLikes);
+      window.addEventListener('pageshow', event => { if (event.persisted) refreshLikes(); });
+      window.addEventListener('storage', event => {
+        if (event.key?.startsWith('toolhub.liked.v2.') && event.newValue === '1') {
+          voted.add(event.key.slice('toolhub.liked.v2.'.length));
+          refreshLikes();
+        }
+      });
+      refreshLikes();
 
       // ─── 2. Hashtag Keywords ───
       cards.forEach(card => {
@@ -2267,45 +2444,6 @@
           applyFilters();
         }
       });
-
-      // ─── 5. Sort ───
-      const sortBtn = document.getElementById('sortBtn');
-      const sortMenu = document.getElementById('sortMenu');
-      let currentSort = 'newest';
-
-      sortBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        sortMenu.classList.toggle('open');
-        filterMenu.classList.remove('open');
-      });
-
-      document.querySelectorAll('.sort-option').forEach(opt => {
-        opt.addEventListener('click', () => {
-          currentSort = opt.dataset.sort;
-          document.querySelectorAll('.sort-option').forEach(o => o.classList.remove('selected'));
-          opt.classList.add('selected');
-          sortMenu.classList.remove('open');
-          sortCards();
-        });
-      });
-
-      function sortCards() {
-        const cardsArr = Array.from(cards);
-
-        cardsArr.sort((a, b) => {
-          if (currentSort === 'likes') {
-            const aLikes = parseInt(a.querySelector('.like-count').textContent) || 0;
-            const bLikes = parseInt(b.querySelector('.like-count').textContent) || 0;
-            return bLikes - aLikes;
-          } else {
-            return new Date(b.dataset.created) - new Date(a.dataset.created);
-          }
-        });
-
-        cardsArr.forEach(card => grid.appendChild(card));
-        // Keep noResults at the end
-        grid.appendChild(noResults);
-      }
 
       // ─── 6. Category Filter ───
       const filterBtn = document.getElementById('filterBtn');
@@ -2363,7 +2501,6 @@
       filterBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         filterMenu.classList.toggle('open');
-        sortMenu.classList.remove('open');
       });
 
       filterMenu.addEventListener('click', (e) => {
@@ -2415,7 +2552,7 @@
           const category = card.dataset.category;
 
           const matchesSearch = !query || title.includes(query) || desc.includes(query) || keywords.includes(query);
-          const matchesCategory = activeCategories.size === 0 || activeCategories.has(category);
+          const matchesCategory = activeCategories.has(category);
 
           if (matchesSearch && matchesCategory) {
             card.classList.remove('hidden');
@@ -2430,12 +2567,10 @@
 
       // ─── Close dropdowns on outside click ───
       document.addEventListener('click', () => {
-        sortMenu.classList.remove('open');
         filterMenu.classList.remove('open');
       });
 
       // Prevent dropdown closing when clicking inside
-      sortMenu.addEventListener('click', e => e.stopPropagation());
       filterMenu.addEventListener('click', e => e.stopPropagation());
 
       // ─── 7. Email Subscription ───
