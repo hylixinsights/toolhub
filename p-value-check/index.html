@@ -2205,6 +2205,20 @@ dialog textarea {
 
 .hylix-credit{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin:24px 0 8px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--ink2)}
 .hylix-credit a{color:inherit;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.docNav,#readme nav{display:flex;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:16px}
+.docNav button,#readme a{color:var(--accent);font-weight:650;font-size:14px}
+.docNav button{background:none;border:0;padding:6px 0 10px;cursor:pointer}
+.docNav button:first-child{border-bottom:2px solid var(--accent);color:var(--ink)}
+#readme{width:min(740px,95vw);overflow:auto;overscroll-behavior:contain}
+#readme nav{margin-top:16px;padding-bottom:12px;gap:12px}
+#readme pre,#docCases article{background:var(--sunken);border-radius:12px;padding:14px;margin:12px 0;overflow:auto}
+#readme pre{font:13px/1.6 var(--mono)}
+#readme dt{font-weight:700;margin-top:14px}
+#readme dd{margin:4px 0;color:var(--ink2);font-size:14px}
+#docCases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:10px;margin-top:12px}
+#docCases article{margin:0;display:flex;flex-direction:column;gap:6px}
+#docCases a{margin-top:auto}
+#docCases canvas{width:100%;height:88px}
 
 </style>
 </head>
@@ -2264,7 +2278,7 @@ dialog textarea {
   </aside>
 
   <main id="main">
-    <header class="top">
+    <nav class="docNav" aria-label="Workspace"><button aria-current="page" onclick="document.getElementById('pageTitle').focus()">Analysis</button><button id="docOpen" aria-haspopup="dialog">README</button></nav><header class="top">
       <div class="title">
         <h1 id="pageTitle" tabindex="-1">P-value histogram</h1>
         <div class="context" id="context">
@@ -2384,6 +2398,35 @@ dialog textarea {
 </dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="dragOverlay" hidden id="overlay"><svg class="ico"><use href="#i-cloud"/></svg>Drop your table here</div>
+<dialog id="readme" aria-labelledby="docTitle">
+<div class="row"><h2 id="docTitle">P-value Check · README</h2><button class="btn plain square" data-close aria-label="Close README">×</button></div>
+<p>Use this tool after differential expression analysis to check whether the full set of gene-level tests behaves as expected. It needs only a results table. All calculations run in your browser.</p>
+<nav><a href="#inputDoc">Input</a><a href="#casesDoc">Examples</a><a href="#testsDoc">Statistics</a><a href="#authorDoc">Credits</a></nav>
+<h3 id="inputDoc">Prepare one contrast</h3>
+<p>Export all tested genes for one comparison, including non-significant rows. Choose a CSV, TSV, TXT or XLSX file, or paste a table. Select the worksheet if needed, review the columns and choose <b>Run analysis</b>. Include at least 20 valid raw p-values. Small tables give noisy histograms.</p>
+<pre>gene,logFC,AveExpr,P.Value
+Gene1,1.20,8.3,0.00041
+Gene2,-0.3,6.1,0.37
+Gene3,0.02,5.8,0.94</pre>
+<p><b>Required</b> · Raw p-values from 0 to 1, such as limma P.Value, DESeq2 pvalue, edgeR PValue or Seurat p_val. Keep the original precision. Check missing values and exclusions.</p>
+<p><b>Optional</b> · A gene identifier helps you trace rows. Signed log fold change shows direction. Mean expression (AveExpr or baseMean) lets you investigate low counts. Check which group is the reference.</p>
+<h3 id="casesDoc">What can go wrong?</h3>
+<p>Compare the simulated tables below. Each chart shows raw counts in 20 bins from 0 to 1 for the indicated column. Download a CSV and load it to explore the pattern. Downloads leave your current analysis intact.</p>
+<div id="docCases"></div>
+<h3 id="testsDoc">Read the results</h3>
+<p>For continuous, well-calibrated tests of true null hypotheses, p-values are uniform. Among 10,000 such tests, expect about 500 at or below 0.05. Correlated genes can make the observed count vary substantially.</p>
+<dl>
+<dt>Histogram and Q–Q plot</dt><dd>The dashed histogram line estimates the null contribution per bin. Select a bar to inspect its genes. The Q–Q plot compares ordered p-values with uniform expectations. Points above the diagonal on the −log₁₀ scale indicate smaller p-values than expected.</dd>
+<dt>Simes, HC+ and count tests</dt><dd>Simes combines ranked p-values to test whether all null hypotheses hold. A small result suggests at least one departure under independence or suitable positive dependence. Higher Criticism (HC+) scans for a standardized excess of small p-values. Larger scores suggest stronger departures. Binomial comparisons ask how unusual a count is under independent tests. Gene correlation can exaggerate this evidence.</dd>
+<dt>Benjamini–Hochberg (BH) at 5%</dt><dd>Counts adjusted p-values ≤ 0.05. Under its assumptions, BH controls the expected false discovery proportion across repeated analyses. An individual hit can still be false. The tested set matters, so filtering before adjustment can change the result.</dd>
+<dt>π₀, estimated non-null fraction and q-values</dt><dd>The upper tail estimates the proportion of true nulls, π₀. Its complement estimates how many effects may exist, including weak ones. A q-value estimates the lowest FDR at which a row would be called significant. A spike near one can distort these estimates.</dd>
+<dt>Median inflation λ and central spread σ₀</dt><dd>λ compares the median test statistic on a χ²₁ scale with its null median. σ₀ estimates the spread of central z-scores. Values above one may reflect real effects, confounding or underestimated variance. Compare fitted-null BH counts as a sensitivity check.</dd>
+<dt>Shape, direction and expression</dt><dd>Density ratios flag peaks and slopes. Distance from a decreasing fit measures irregularity. Compare up and down counts and expression quartiles to locate unusual patterns. Check normalization, batches, sample independence and the design matrix before drawing conclusions. Choosing a filter after viewing the results can bias inference.</dd>
+</dl>
+<p>Use <b>Export</b> to save a PNG, an editable SVG or a CSV with adjustments. See <b>Technical details → Methods and limits</b> for calculation rules and references.</p>
+<h3 id="authorDoc">Credits</h3><p>Created by <strong>Helder Nakaya</strong>, CEO of <a href="https://hylix.app/">Hylix.app</a> · <a href="https://toolhub.hylix.app/">Hylix ToolHub</a></p>
+<div class="actions"><button class="btn primary" data-close>Back to analysis</button></div>
+</dialog>
 
 <script>
 /* =====================================================================
@@ -6212,6 +6255,32 @@ dialog textarea {
       ['pileup', 'A second peak near one', 'Check for discrete tests, low counts or adjusted values.'],
     ])
       $('patterns').append(h('div', null, spark(key), h('p', null, h('b', { text: title }), desc)));
+    $('docOpen').onclick=()=>{
+      const dialog=$('readme');
+      if(!$('docCases').children.length){
+        const u=Array.from({length:1000},(_,i)=>(i+.5)/1000);
+        const full=u.map((x,i)=>i%5===0?x**5:x);
+        for(const [id,title,values,note] of [
+          ['full','Complete results',full,'A peak near zero and an even background are compatible with a subset of effects. Confirm the design before interpreting hits.'],
+          ['selected','Only significant genes',full.filter(x=>x<.05),'Everything falls in the first bin. A p < 0.05 export removes the background needed for QC. Re-export all tests.'],
+          ['rounded','Rounded p-values',full.map(x=>Math.round(x*10)/10),'Regular gaps and spikes appear when values are rounded to one decimal. Export full precision, especially for zeros.'],
+          ['pileup','Low-count pile-up',full.map((x,i)=>i%4===1?1:x),'A second peak near one can arise from discrete tests. Check expression quartiles and verify that you selected raw p-values.']
+        ]){
+          const box=document.createElement('article');
+          box.innerHTML='<strong>'+title+'</strong><canvas width="480" height="176"></canvas><small>0 — Reported p-value — 1 · '+values.length+' rows</small><p>'+note+'</p><a download="'+id+'.csv">Download CSV ↓</a>';
+          const counts=Array(20).fill(0);
+          values.forEach(x=>counts[Math.min(19,Math.floor(20*x))]++);
+          const ctx=box.querySelector('canvas').getContext('2d');
+          counts.forEach((n,i)=>{ctx.fillStyle=id==='full'?'#00a68b':'#d78036';ctx.fillRect(i*24,176,21,-172*n/Math.max(...counts))});
+          const csv='gene,logFC,AveExpr,P.Value\n'+values.map((x,i)=>['Gene'+(i+1),((i%2?1:-1)*(1-x)).toFixed(3),id==='pileup'&&x===1?0.1:5+i%7,x].join(',')).join('\n');
+          box.querySelector('a').href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+          $('docCases').append(box);
+        }
+      }
+      dialog.showModal();dialog.scrollTop=0;
+    };
+    $('readme').querySelectorAll('nav a').forEach(a=>a.onclick=e=>{e.preventDefault();$(a.hash.slice(1)).scrollIntoView()});
+    if(location.hash==='#readme') $('docOpen').click();
     $('guideBtn').onclick = () => $('guide').showModal();
     document
       .querySelectorAll('[data-close]')
